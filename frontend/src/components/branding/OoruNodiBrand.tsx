@@ -14,9 +14,9 @@ export interface OoruNodiBrandProps {
 }
 
 const SIZE_MAP = {
-  sm: { imgWidth: 32, imgHeight: 38, titleClass: "text-sm sm:text-base", subClass: "text-[11px]" },
-  md: { imgWidth: 38, imgHeight: 45, titleClass: "text-base sm:text-lg", subClass: "text-[11px] sm:text-xs" },
-  lg: { imgWidth: 56, imgHeight: 66, titleClass: "text-xl sm:text-2xl", subClass: "text-xs sm:text-sm" },
+  sm: { imgWidth: 30, imgHeight: 35, titleClass: "text-base", subClass: "text-[11px]" },
+  md: { imgWidth: 36, imgHeight: 42, titleClass: "text-base sm:text-lg", subClass: "text-[11px] sm:text-xs" },
+  lg: { imgWidth: 52, imgHeight: 61, titleClass: "text-xl sm:text-2xl", subClass: "text-xs sm:text-sm" },
 } as const;
 
 export function OoruNodiBrand({
@@ -29,7 +29,7 @@ export function OoruNodiBrand({
   const dims = SIZE_MAP[size];
 
   const content = (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
+    <span className={cn("inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap", className)}>
       <span
         className={cn(
           "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-xs ring-1",
@@ -41,26 +41,25 @@ export function OoruNodiBrand({
           alt={BRANDING.logo.alt}
           width={dims.imgWidth}
           height={dims.imgHeight}
-          className="h-auto w-auto object-contain"
+          className="shrink-0 object-contain"
+          style={{ width: dims.imgWidth, height: dims.imgHeight }}
           priority={size === "md"}
         />
       </span>
-      <span className="flex flex-col leading-tight">
-        <span className="flex items-baseline gap-1.5">
-          <span
-            className={cn(
-              "font-bold tracking-tight",
-              dims.titleClass,
-              inverted ? "text-white" : "text-ink"
-            )}
-          >
-            {BRANDING.name}
-          </span>
+      <span className="flex shrink-0 flex-col leading-tight whitespace-nowrap">
+        <span
+          className={cn(
+            "font-bold tracking-tight whitespace-nowrap",
+            dims.titleClass,
+            inverted ? "text-white" : "text-ink"
+          )}
+        >
+          {BRANDING.name}
         </span>
         {showTagline && (
           <span
             className={cn(
-              "font-medium",
+              "font-medium whitespace-nowrap",
               dims.subClass,
               inverted ? "text-white/80" : "text-secondary-ink"
             )}
@@ -77,7 +76,7 @@ export function OoruNodiBrand({
   return (
     <Link
       href={href}
-      className="inline-flex rounded-xl transition-opacity hover:opacity-90"
+      className="inline-flex shrink-0 items-center rounded-xl whitespace-nowrap transition-opacity hover:opacity-90"
       aria-label={`${BRANDING.name} — ${BRANDING.tagline}`}
     >
       {content}

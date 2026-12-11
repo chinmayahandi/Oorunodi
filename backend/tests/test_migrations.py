@@ -165,3 +165,14 @@ def test_phase3_migration_and_karnataka_seed_preserve_rls_and_honesty() -> None:
     assert "INSERT INTO public.reviews" not in phase3_seed
     assert "dates_confirmed" in phase3_seed
 
+
+def test_phase3_performance_indexes_migration_uses_safe_partial_indexes() -> None:
+    m11 = (MIGRATIONS_DIR / "202612110011_phase3_performance_indexes.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "idx_destinations_pub_district_featured" in m11
+    assert "idx_businesses_public_approved" in m11
+    assert "idx_services_public_active_category" in m11
+    assert "DISABLE ROW LEVEL SECURITY" not in m11
+
+

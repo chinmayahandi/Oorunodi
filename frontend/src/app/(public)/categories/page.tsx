@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/categories" },
 };
 
-export const dynamic = "force-dynamic";
+export const revalidate = 86400;
 
 export default async function CategoriesIndexPage() {
   const apiCategories = await getPublicCategories();

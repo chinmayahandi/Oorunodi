@@ -1,6 +1,8 @@
-"""Supabase client management, timeout configuration, and health monitoring."""
+"""Supabase client management, HTTP connection pooling, timeout config, and health checks."""
 
 from dataclasses import dataclass
+from functools import lru_cache
+import hashlib
 import logging
 from typing import Literal
 
@@ -22,8 +24,25 @@ class IntegrationHealthResult:
     status: Literal["not_configured", "connected", "unreachable"]
 
 
+@lru_cache(maxsize=8)
+def _cached_client(url: str, key: str, timeout: float, _key_digest: str) -> Client:
+    """Reuse persistent Supabase httpx client pools across requests."""
+    options = ClientOptions(
+        postgrest_client_timeout=timeout,
+        storage_client_timeout=timeout,
+        auto_refresh_token=False,
+        persist_session=False,
+    )
+    return create_client(url, key, options=options)
+
+
+def clear_supabase_client_cache() -> None:
+    """Clear pooled Supabase clients (intended for tests or config reloads)."""
+    _cached_client.cache_clear()
+
+
 def get_service_supabase_client(settings: Settings | None = None) -> Client:
-    """Create a backend-only service-role Supabase client with explicit timeouts."""
+    """Return a pooled backend-only service-role Supabase client with explicit timeouts."""
     cfg = settings or get_settings()
     if not cfg.SUPABASE_URL or not cfg.SUPABASE_SERVICE_ROLE_KEY:
         raise AppException(
@@ -32,17 +51,10 @@ def get_service_supabase_client(settings: Settings | None = None) -> Client:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    options = ClientOptions(
-        postgrest_client_timeout=cfg.DB_TIMEOUT_SECONDS,
-        storage_client_timeout=cfg.DB_TIMEOUT_SECONDS,
-        auto_refresh_token=False,
-        persist_session=False,
-    )
-    return create_client(
-        str(cfg.SUPABASE_URL),
-        cfg.SUPABASE_SERVICE_ROLE_KEY.get_secret_value(),
-        options=options,
-    )
+    url = str(cfg.SUPABASE_URL)
+    key = cfg.SUPABASE_SERVICE_ROLE_KEY.get_secret_value()
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    return _cached_client(url, key, float(cfg.DB_TIMEOUT_SECONDS), digest)
 
 
 def get_user_supabase_client(access_token: str, settings: Settings | None = None) -> Client:
@@ -70,7 +82,7 @@ def get_user_supabase_client(access_token: str, settings: Settings | None = None
 
 
 def get_anon_supabase_client(settings: Settings | None = None) -> Client:
-    """Create an anonymous RLS-enforced Supabase client for public read queries."""
+    """Return a pooled anonymous RLS-enforced Supabase client for public read queries."""
     cfg = settings or get_settings()
     if not cfg.SUPABASE_URL or not cfg.SUPABASE_PUBLISHABLE_KEY:
         raise AppException(
@@ -79,17 +91,10 @@ def get_anon_supabase_client(settings: Settings | None = None) -> Client:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    options = ClientOptions(
-        postgrest_client_timeout=cfg.DB_TIMEOUT_SECONDS,
-        storage_client_timeout=cfg.DB_TIMEOUT_SECONDS,
-        auto_refresh_token=False,
-        persist_session=False,
-    )
-    return create_client(
-        str(cfg.SUPABASE_URL),
-        cfg.SUPABASE_PUBLISHABLE_KEY.get_secret_value(),
-        options=options,
-    )
+    url = str(cfg.SUPABASE_URL)
+    key = cfg.SUPABASE_PUBLISHABLE_KEY.get_secret_value()
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    return _cached_client(url, key, float(cfg.DB_TIMEOUT_SECONDS), digest)
 
 
 def check_supabase_health(settings: Settings | None = None) -> IntegrationHealthResult:

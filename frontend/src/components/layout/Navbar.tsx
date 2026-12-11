@@ -1,9 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, LayoutDashboard, LogOut, Menu, Search, Store, User, X } from "lucide-react";
+import {
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Search,
+  Store,
+  User,
+  UserCircle2,
+  X,
+} from "lucide-react";
 
 import { OoruNodiBrand } from "@/components/branding/OoruNodiBrand";
 import { Container } from "@/components/common/Container";
@@ -16,12 +26,16 @@ import { useAuth } from "@/hooks/use-auth";
 import { resolveDashboardRoute, resolvePrimaryRole } from "@/lib/auth-validation";
 import { cn } from "@/lib/utils";
 
+type DesktopMenuKey = "destinations" | "experiences" | "more" | "account";
+
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { status, profile, signOut } = useAuth();
+  const headerRef = useRef<HTMLElement | null>(null);
+
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<"destinations" | "experiences" | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<DesktopMenuKey | null>(null);
   const [mobileAccordion, setMobileAccordion] = useState<"destinations" | "experiences" | null>(null);
 
   const isAuthenticated = status === "authenticated" && Boolean(profile);
@@ -36,21 +50,61 @@ export function Navbar() {
           ? "/tourist#profile"
           : "/unauthorized";
 
+  const roleLabel =
+    primaryRole === "admin"
+      ? "Administrator"
+      : primaryRole === "business"
+        ? "Business Owner"
+        : primaryRole === "tourist"
+          ? "Tourist"
+          : "Account";
+
+  // Close open menus on outside click or Escape key
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setOpenDropdown(null);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenDropdown(null);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
   const handleLogout = async () => {
-    await signOut();
+    setOpenDropdown(null);
     setMobileOpen(false);
+    await signOut();
     router.push("/");
     router.refresh();
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-cream/95 backdrop-blur-md">
-      <Container>
-        <div className="flex h-16 items-center justify-between gap-2 sm:h-[72px]">
-          <OoruNodiBrand size="md" />
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 border-b border-border/80 bg-cream/95 backdrop-blur-md"
+    >
+      <Container size="wide">
+        <div className="flex h-16 items-center justify-between gap-4 sm:h-[72px] xl:gap-6">
+          {/* Left: Non-shrinking Brand Anchor */}
+          <div className="flex shrink-0 items-center">
+            <OoruNodiBrand size="md" />
+          </div>
 
-          {/* Desktop Primary Navigation */}
-          <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 xl:flex">
+          {/* Center: Adaptive Single-Row Desktop Navigation */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden min-w-0 items-center gap-1 lg:flex xl:gap-1.5"
+          >
             {PUBLIC_NAV_ITEMS.map((item) => {
               if (item.id === "destinations" || item.id === "experiences") {
                 const key = item.id;
@@ -58,7 +112,7 @@ export function Navbar() {
                 return (
                   <div
                     key={item.id}
-                    className="relative"
+                    className="relative shrink-0"
                     onMouseEnter={() => setOpenDropdown(key)}
                     onMouseLeave={() => setOpenDropdown(null)}
                   >
@@ -75,7 +129,7 @@ export function Navbar() {
                       <span>{item.label}</span>
                       <ChevronDown
                         className={cn(
-                          "size-3.5 transition-transform duration-150",
+                          "size-3.5 shrink-0 transition-transform duration-150",
                           isOpen && "rotate-180"
                         )}
                       />
@@ -85,7 +139,7 @@ export function Navbar() {
                       <div
                         role="menu"
                         aria-label="Destinations links"
-                        className="absolute top-full left-0 z-50 mt-1.5 w-[560px] rounded-2xl border border-border bg-white p-3 shadow-xl"
+                        className="absolute top-full left-0 z-50 mt-1.5 w-[540px] rounded-2xl border border-border bg-white p-3 shadow-xl"
                       >
                         <div className="mb-2 flex items-center justify-between px-2">
                           <span className="text-xs font-bold tracking-wide text-secondary-ink uppercase">
@@ -122,7 +176,7 @@ export function Navbar() {
                       <div
                         role="menu"
                         aria-label="Tourism experiences"
-                        className="absolute top-full left-0 z-50 mt-1.5 w-[540px] rounded-2xl border border-border bg-white p-3 shadow-xl"
+                        className="absolute top-full left-0 z-50 mt-1.5 w-[520px] rounded-2xl border border-border bg-white p-3 shadow-xl"
                       >
                         <div className="mb-2 flex items-center justify-between px-2">
                           <span className="text-xs font-bold tracking-wide text-secondary-ink uppercase">
@@ -158,13 +212,18 @@ export function Navbar() {
                 );
               }
 
-              const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              // Move secondary links into "More" dropdown on 1024px-1279px laptops so nav never crowds
+              const isSecondaryOnLaptop = item.id === "culture" || item.id === "events";
+              const isActive =
+                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+
               return (
                 <Link
                   key={item.id}
                   href={item.href}
                   className={cn(
-                    "rounded-xl px-2.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors",
+                    "shrink-0 rounded-xl px-2.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors",
+                    isSecondaryOnLaptop && "hidden xl:inline-flex",
                     isActive
                       ? "bg-secondary text-deep-green"
                       : "text-ink hover:bg-secondary/70 hover:text-deep-green"
@@ -174,74 +233,174 @@ export function Navbar() {
                 </Link>
               );
             })}
+
+            {/* Laptop (1024px–1279px) More Menu for Culture & Heritage + Events */}
+            <div
+              className="relative shrink-0 xl:hidden"
+              onMouseEnter={() => setOpenDropdown("more")}
+              onMouseLeave={() => setOpenDropdown(null)}
+            >
+              <button
+                type="button"
+                aria-expanded={openDropdown === "more"}
+                aria-haspopup="true"
+                onClick={() => setOpenDropdown((prev) => (prev === "more" ? null : "more"))}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-2 text-sm font-semibold whitespace-nowrap text-ink transition-colors hover:bg-secondary hover:text-deep-green",
+                  openDropdown === "more" && "bg-secondary text-deep-green"
+                )}
+              >
+                <span>More</span>
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 shrink-0 transition-transform duration-150",
+                    openDropdown === "more" && "rotate-180"
+                  )}
+                />
+              </button>
+
+              {openDropdown === "more" && (
+                <div
+                  role="menu"
+                  aria-label="Additional navigation"
+                  className="absolute top-full right-0 z-50 mt-1.5 w-56 rounded-2xl border border-border bg-white p-2 shadow-xl"
+                >
+                  <Link
+                    href="/culture"
+                    role="menuitem"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-secondary/70"
+                  >
+                    Culture &amp; Heritage
+                  </Link>
+                  <Link
+                    href="/events"
+                    role="menuitem"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-secondary/70"
+                  >
+                    Events
+                  </Link>
+                  <Link
+                    href="/register/business"
+                    role="menuitem"
+                    onClick={() => setOpenDropdown(null)}
+                    className="block rounded-xl px-3 py-2 text-sm font-semibold text-forest hover:bg-secondary/70"
+                  >
+                    List Your Business
+                  </Link>
+                </div>
+              )}
+            </div>
           </nav>
 
-          {/* Desktop Right Controls */}
-          <div className="hidden items-center gap-1.5 lg:flex">
+          {/* Right Controls: Search + Account Menu / Auth */}
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
             <div className="hidden w-48 2xl:block">
               <GlobalSearchInput />
             </div>
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
               asChild
               aria-label="Search OoruNodi"
               className="2xl:hidden"
             >
               <Link href="/search">
                 <Search className="size-4" />
-                <span>Search</span>
               </Link>
             </Button>
 
             {isAuthenticated && profile ? (
-              <>
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={profileHref}>
-                    <User className="size-3.5 text-forest" />
-                    <span className="max-w-24 truncate">{profile.full_name}</span>
-                  </Link>
-                </Button>
-                <Button variant="secondary" size="sm" asChild>
-                  <Link href={dashboardHref}>
-                    <LayoutDashboard className="size-3.5" />
-                    <span>My Dashboard</span>
-                  </Link>
-                </Button>
-                <Button variant="ghost" size="sm" onClick={handleLogout}>
-                  <LogOut className="size-3.5" />
-                  <span>Logout</span>
-                </Button>
-              </>
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  aria-expanded={openDropdown === "account"}
+                  aria-haspopup="menu"
+                  aria-label="Account menu"
+                  onClick={() => setOpenDropdown((prev) => (prev === "account" ? null : "account"))}
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-border bg-white px-3 text-sm font-semibold whitespace-nowrap text-ink shadow-xs transition-colors hover:border-forest/40 hover:bg-secondary/60"
+                >
+                  <UserCircle2 className="size-4 shrink-0 text-forest" />
+                  <span className="max-w-28 truncate">{profile.full_name}</span>
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 shrink-0 text-secondary-ink transition-transform duration-150",
+                      openDropdown === "account" && "rotate-180"
+                    )}
+                  />
+                </button>
+
+                {openDropdown === "account" && (
+                  <div
+                    role="menu"
+                    aria-label="Account actions"
+                    className="absolute top-full right-0 z-50 mt-1.5 w-60 rounded-2xl border border-border bg-white p-2 shadow-xl"
+                  >
+                    <div className="border-b border-border/70 px-3 py-2">
+                      <p className="truncate text-sm font-bold text-ink">{profile.full_name}</p>
+                      <p className="text-xs font-medium text-forest">{roleLabel}</p>
+                    </div>
+                    <div className="mt-1 space-y-0.5">
+                      <Link
+                        href={profileHref}
+                        role="menuitem"
+                        onClick={() => setOpenDropdown(null)}
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-ink transition-colors hover:bg-secondary/70"
+                      >
+                        <User className="size-4 text-forest" />
+                        <span>My Profile</span>
+                      </Link>
+                      <Link
+                        href={dashboardHref}
+                        role="menuitem"
+                        onClick={() => setOpenDropdown(null)}
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-deep-green transition-colors hover:bg-secondary"
+                      >
+                        <LayoutDashboard className="size-4 text-forest" />
+                        <span>My Dashboard</span>
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleLogout}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-cultural transition-colors hover:bg-cultural/10"
+                      >
+                        <LogOut className="size-4" />
+                        <span>Logout</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
-              <>
-                <Button variant="ghost" size="sm" asChild className="hidden xl:inline-flex">
-                  <Link href="/register/business">
-                    <Store className="size-3.5 text-sunset" />
-                    <span>List Your Business</span>
-                  </Link>
-                </Button>
-                <Button variant="secondary" size="sm" asChild>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button variant="secondary" size="sm" asChild className="whitespace-nowrap">
                   <Link href="/login">Sign In</Link>
                 </Button>
-                <Button variant="primary" size="sm" asChild>
+                <Button variant="primary" size="sm" asChild className="whitespace-nowrap">
                   <Link href="/register">Sign Up</Link>
                 </Button>
-              </>
+              </div>
             )}
           </div>
 
-          {/* Mobile/Tablet Action Controls */}
-          <div className="flex items-center gap-1.5 xl:hidden">
+          {/* Mobile & Tablet Action Controls */}
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+            <Button variant="ghost" size="icon" asChild aria-label="Search Karnataka">
+              <Link href="/search">
+                <Search className="size-4" />
+              </Link>
+            </Button>
             <Button
               variant="ghost"
               size="icon"
               asChild
-              aria-label="Search Karnataka"
-              className="lg:hidden"
+              aria-label={isAuthenticated ? "Open account dashboard" : "Sign In"}
+              className="hidden min-[360px]:inline-flex"
             >
-              <Link href="/search">
-                <Search className="size-4" />
+              <Link href={isAuthenticated ? dashboardHref : "/login"}>
+                <UserCircle2 className="size-4 text-forest" />
               </Link>
             </Button>
             <button
@@ -259,7 +418,7 @@ export function Navbar() {
 
         {/* Mobile / Tablet Navigation Drawer */}
         {mobileOpen && (
-          <div id="mobile-nav-menu" className="border-t border-border py-4 xl:hidden">
+          <div id="mobile-nav-menu" className="border-t border-border py-4 lg:hidden">
             <div className="mb-3">
               <GlobalSearchInput onNavigate={() => setMobileOpen(false)} />
             </div>
@@ -330,24 +489,30 @@ export function Navbar() {
               })}
 
               {isAuthenticated && profile ? (
-                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 lg:hidden">
-                  <Button variant="ghost" size="md" asChild>
-                    <Link href={profileHref} onClick={() => setMobileOpen(false)}>
-                      Profile
-                    </Link>
-                  </Button>
-                  <Button variant="secondary" size="md" asChild>
-                    <Link href={dashboardHref} onClick={() => setMobileOpen(false)}>
-                      My Dashboard
-                    </Link>
-                  </Button>
-                  <Button variant="ghost" size="md" onClick={handleLogout}>
-                    <LogOut className="size-4" />
-                    Logout
-                  </Button>
+                <div className="mt-3 space-y-2 border-t border-border pt-3">
+                  <div className="px-1">
+                    <p className="text-sm font-bold text-ink">{profile.full_name}</p>
+                    <p className="text-xs font-medium text-forest">{roleLabel}</p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <Button variant="ghost" size="md" asChild>
+                      <Link href={profileHref} onClick={() => setMobileOpen(false)}>
+                        My Profile
+                      </Link>
+                    </Button>
+                    <Button variant="secondary" size="md" asChild>
+                      <Link href={dashboardHref} onClick={() => setMobileOpen(false)}>
+                        My Dashboard
+                      </Link>
+                    </Button>
+                    <Button variant="ghost" size="md" onClick={handleLogout}>
+                      <LogOut className="size-4" />
+                      Logout
+                    </Button>
+                  </div>
                 </div>
               ) : (
-                <div className="mt-3 space-y-2 border-t border-border pt-3 lg:hidden">
+                <div className="mt-3 space-y-2 border-t border-border pt-3">
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="secondary" size="md" asChild>
                       <Link href="/login" onClick={() => setMobileOpen(false)}>

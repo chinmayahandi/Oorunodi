@@ -17,7 +17,7 @@ import { CATEGORY_EXPERIENCE_MAP } from "@/constants/category-filters";
 import { formatPaiseToInr } from "@/lib/i18n";
 import { getPublicServiceDetail } from "@/services/public.service";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 180;
 
 export async function generateMetadata({
   params,

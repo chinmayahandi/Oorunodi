@@ -21,6 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { formatEventDateAsiaKolkata, formatPaiseToInr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type {
@@ -53,7 +54,7 @@ export function PublicDistrictCard({ district }: { district: PublicDistrictSumma
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-forest to-deep-green">
         {district.cover_image_url ? (
           <Image
-            src={district.cover_image_url}
+            src={optimizeCloudinaryUrl(district.cover_image_url, 640) ?? district.cover_image_url}
             alt={`${district.name} district, Karnataka`}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -130,7 +131,10 @@ export function PublicDestinationCard({
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-deep-green to-coastal">
         {destination.primary_image_url ? (
           <Image
-            src={destination.primary_image_url}
+            src={
+              optimizeCloudinaryUrl(destination.primary_image_url, 640) ??
+              destination.primary_image_url
+            }
             alt={destination.primary_image_alt || `${destination.name}, Karnataka`}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -228,7 +232,7 @@ export function PublicBusinessCard({ business }: { business: PublicBusinessSumma
       <div className="relative aspect-[16/9] w-full bg-secondary">
         {business.cover_image_url ? (
           <Image
-            src={business.cover_image_url}
+            src={optimizeCloudinaryUrl(business.cover_image_url, 640) ?? business.cover_image_url}
             alt={business.business_name}
             fill
             sizes="(max-width: 768px) 100vw, 33vw"
@@ -290,7 +294,7 @@ export function PublicServiceCard({ service }: { service: PublicServiceSummary }
       <div className="relative aspect-[16/10] w-full bg-muted">
         {service.primary_image_url ? (
           <Image
-            src={service.primary_image_url}
+            src={optimizeCloudinaryUrl(service.primary_image_url, 640) ?? service.primary_image_url}
             alt={service.title}
             fill
             sizes="(max-width: 768px) 100vw, 33vw"
@@ -349,7 +353,7 @@ export function PublicCultureCard({ item }: { item: PublicCultureItem }) {
       {item.image_url && (
         <div className="relative aspect-[16/10] w-full bg-muted">
           <Image
-            src={item.image_url}
+            src={optimizeCloudinaryUrl(item.image_url, 640) ?? item.image_url}
             alt={item.title}
             fill
             sizes="(max-width: 768px) 100vw, 33vw"
@@ -396,7 +400,7 @@ export function PublicEventCard({ event }: { event: PublicEventItem }) {
       {event.image_url && (
         <div className="relative aspect-[16/10] w-full bg-muted">
           <Image
-            src={event.image_url}
+            src={optimizeCloudinaryUrl(event.image_url, 640) ?? event.image_url}
             alt={event.title}
             fill
             sizes="(max-width: 768px) 100vw, 33vw"

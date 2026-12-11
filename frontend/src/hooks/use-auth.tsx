@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { env } from "@/config/env";
@@ -34,33 +42,66 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const hydrateFromBackend = useCallback(async (nextSession: Session | null) => {
-    if (!nextSession?.access_token) {
-      setSession(null);
-      setProfile(null);
-      setError(null);
-      setStatus(env.supabaseConfigured ? "unauthenticated" : "unconfigured");
-      return null;
-    }
+  // Deduplicate simultaneous /api/v1/auth/me calls for the same access token
+  const lastTokenRef = useRef<string | null>(null);
+  const profileRef = useRef<UserProfile | null>(null);
+  const inFlightPromiseRef = useRef<Promise<UserProfile | null> | null>(null);
+  const inFlightTokenRef = useRef<string | null>(null);
 
-    setSession(nextSession);
-    try {
-      const { response, accessToken } = await fetchAuthMeWithRefresh(nextSession.access_token);
-      if (accessToken !== nextSession.access_token) {
-        setSession((prev) => (prev ? { ...prev, access_token: accessToken } : prev));
+  const hydrateFromBackend = useCallback(
+    async (nextSession: Session | null, force = false): Promise<UserProfile | null> => {
+      if (!nextSession?.access_token) {
+        lastTokenRef.current = null;
+        profileRef.current = null;
+        setSession(null);
+        setProfile(null);
+        setError(null);
+        setStatus(env.supabaseConfigured ? "unauthenticated" : "unconfigured");
+        return null;
       }
-      setProfile(response.data);
-      setError(null);
-      setStatus("authenticated");
-      return response.data;
-    } catch (err) {
-      const formatted = formatAuthError(err);
-      setProfile(null);
-      setError(formatted.message);
-      setStatus("unauthenticated");
-      return null;
-    }
-  }, []);
+
+      const token = nextSession.access_token;
+      if (!force && lastTokenRef.current === token && profileRef.current) {
+        return profileRef.current;
+      }
+
+      if (inFlightPromiseRef.current && inFlightTokenRef.current === token) {
+        return inFlightPromiseRef.current;
+      }
+
+      setSession(nextSession);
+      const task = (async () => {
+        try {
+          const { response, accessToken } = await fetchAuthMeWithRefresh(token);
+          if (accessToken !== token) {
+            setSession((prev) => (prev ? { ...prev, access_token: accessToken } : prev));
+          }
+          lastTokenRef.current = accessToken;
+          profileRef.current = response.data;
+          setProfile(response.data);
+          setError(null);
+          setStatus("authenticated");
+          return response.data;
+        } catch (err) {
+          lastTokenRef.current = null;
+          profileRef.current = null;
+          const formatted = formatAuthError(err);
+          setProfile(null);
+          setError(formatted.message);
+          setStatus("unauthenticated");
+          return null;
+        } finally {
+          inFlightPromiseRef.current = null;
+          inFlightTokenRef.current = null;
+        }
+      })();
+
+      inFlightTokenRef.current = token;
+      inFlightPromiseRef.current = task;
+      return task;
+    },
+    []
+  );
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -73,6 +114,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
+      if (data.session?.access_token) {
+        setStatus("loading");
+      }
       void hydrateFromBackend(data.session ?? null);
     });
 
@@ -80,11 +124,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
-      if (event === "SIGNED_OUT") {
+      if (event === "SIGNED_OUT" || !nextSession?.access_token) {
+        lastTokenRef.current = null;
         setSession(null);
         setProfile(null);
         setError(null);
         setStatus("unauthenticated");
+        return;
+      }
+      if (event === "INITIAL_SESSION" && lastTokenRef.current === nextSession.access_token) {
         return;
       }
       void hydrateFromBackend(nextSession);
@@ -100,10 +148,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return null;
     const { data } = await supabase.auth.getSession();
-    return hydrateFromBackend(data.session ?? null);
+    return hydrateFromBackend(data.session ?? null, true);
   }, [hydrateFromBackend]);
 
   const signOut = useCallback(async () => {
+    lastTokenRef.current = null;
+    profileRef.current = null;
     await logoutAccount();
     setSession(null);
     setProfile(null);

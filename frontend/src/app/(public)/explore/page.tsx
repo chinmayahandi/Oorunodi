@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/explore" },
 };
 
-export const dynamic = "force-dynamic";
+export const revalidate = 600;
 
 const TOURISM_THEMES = [
   { slug: "heritage", label: "Heritage" },

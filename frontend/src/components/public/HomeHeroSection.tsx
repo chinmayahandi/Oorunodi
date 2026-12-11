@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BRANDING } from "@/constants/branding";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import type { PublicDistrictSummary } from "@/types/public";
 
 export function HomeHeroSection({
@@ -156,10 +157,14 @@ export function HomeHeroSection({
             <div className="relative overflow-hidden rounded-3xl border border-border bg-white p-3 ooru-card-elevated">
               <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-deep-green">
                 <Image
-                  src={BRANDING.publicImages.heroWesternGhats}
+                  src={
+                    optimizeCloudinaryUrl(BRANDING.publicImages.heroWesternGhats, 1200) ??
+                    BRANDING.publicImages.heroWesternGhats
+                  }
                   alt="Lush Western Ghats hills and heritage temple silhouette in Karnataka at sunrise"
                   fill
                   priority
+                  fetchPriority="high"
                   sizes="(max-width: 1024px) 100vw, 45vw"
                   className="object-cover"
                 />

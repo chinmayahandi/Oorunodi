@@ -16,10 +16,11 @@ import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { getPublicCategories, getPublicDestinationDetail } from "@/services/public.service";
 import type { PublicMapMarker } from "@/types/public";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export async function generateMetadata({
   params,
@@ -165,10 +166,14 @@ export default async function DestinationDetailPage({
               <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-border bg-deep-green ooru-card-elevated">
                 {destination.primary_image_url ? (
                   <Image
-                    src={destination.primary_image_url}
+                    src={
+                      optimizeCloudinaryUrl(destination.primary_image_url, 1200) ??
+                      destination.primary_image_url
+                    }
                     alt={destination.primary_image_alt || destination.name}
                     fill
                     priority
+                    fetchPriority="high"
                     sizes="(max-width: 1024px) 100vw, 48vw"
                     className="object-cover"
                   />
@@ -187,9 +192,10 @@ export default async function DestinationDetailPage({
                       className="relative aspect-[16/10] overflow-hidden rounded-xl border border-border bg-muted"
                     >
                       <Image
-                        src={img.secure_url}
+                        src={optimizeCloudinaryUrl(img.secure_url, 600) ?? img.secure_url}
                         alt={img.alt_text || destination.name}
                         fill
+                        loading="lazy"
                         sizes="180px"
                         className="object-cover"
                       />

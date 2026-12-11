@@ -6,6 +6,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.v1.health import build_health_payload
 from app.api.v1.router import api_v1_router
@@ -61,7 +62,8 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # CORS configuration for frontend communication
+    # Compress JSON payloads and apply CORS, security headers & timing logs
+    application.add_middleware(GZipMiddleware, minimum_size=500)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,

@@ -151,7 +151,7 @@ export default async function SearchResultsPage({
               className="h-10 rounded-xl border border-border bg-cream/40 px-3 text-sm text-ink"
             >
               <option value="relevance">Sort: Relevance</option>
-              <option value="title">Sort: Alphabetical</option>
+              <option value="alpha_asc">Sort: Alphabetical</option>
             </select>
 
             <Button type="submit" variant="secondary" className="h-10">

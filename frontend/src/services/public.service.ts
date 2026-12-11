@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { apiClient } from "@/services/api-client";
 import type {
   ContactInquiryPayload,
@@ -33,14 +35,34 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
   return str ? `?${str}` : "";
 }
 
-export async function getPublicHome(): Promise<PublicHomeData | null> {
+const fetchCachedHome = cache(async (): Promise<PublicHomeData | null> => {
   try {
-    const res = await apiClient.get<PublicHomeData>("/public/home");
+    const res = await apiClient.get<PublicHomeData>("/public/home", {
+      next: { revalidate: 600, tags: ["public-home"] },
+    });
     return res.data;
   } catch {
     return null;
   }
+});
+
+export async function getPublicHome(): Promise<PublicHomeData | null> {
+  return fetchCachedHome();
 }
+
+const fetchDistrictsByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicDistrictSummary> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicDistrictSummary>>(
+        `/public/districts${query}`,
+        { next: { revalidate: 86400, tags: ["public-districts"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicDistricts(params?: {
   q?: string;
@@ -51,35 +73,50 @@ export async function getPublicDistricts(params?: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicDistrictSummary> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicDistrictSummary>>(
-      `/public/districts${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchDistrictsByQuery(qs(params ?? {}));
 }
 
-export async function getPublicDistrictDetail(slug: string): Promise<PublicDistrictDetail | null> {
-  try {
-    const res = await apiClient.get<PublicDistrictDetail>(`/public/districts/${encodeURIComponent(slug)}`);
-    return res.data;
-  } catch {
-    return null;
+export const getPublicDistrictDetail = cache(
+  async (slug: string): Promise<PublicDistrictDetail | null> => {
+    try {
+      const res = await apiClient.get<PublicDistrictDetail>(
+        `/public/districts/${encodeURIComponent(slug)}`,
+        { next: { revalidate: 3600, tags: ["public-districts", `district-${slug}`] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
   }
-}
+);
 
-export async function getPublicTaluks(districtSlug?: string): Promise<PublicTalukItem[]> {
-  try {
-    const res = await apiClient.get<PublicTalukItem[]>(
-      `/public/taluks${qs({ district_slug: districtSlug })}`
-    );
-    return res.data;
-  } catch {
-    return [];
+export const getPublicTaluks = cache(
+  async (districtSlug?: string): Promise<PublicTalukItem[]> => {
+    try {
+      const res = await apiClient.get<PublicTalukItem[]>(
+        `/public/taluks${qs({ district_slug: districtSlug })}`,
+        { next: { revalidate: 86400, tags: ["public-districts"] } }
+      );
+      return res.data;
+    } catch {
+      return [];
+    }
   }
-}
+);
+
+const fetchDestinationsByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicDestinationSummary> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicDestinationSummary>>(
+        `/public/destinations${query}`,
+        { next: { revalidate: 3600, tags: ["public-destinations"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicDestinations(params?: {
   q?: string;
@@ -90,35 +127,46 @@ export async function getPublicDestinations(params?: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicDestinationSummary> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicDestinationSummary>>(
-      `/public/destinations${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchDestinationsByQuery(qs(params ?? {}));
 }
 
-export async function getPublicDestinationDetail(slug: string): Promise<PublicDestinationDetail | null> {
-  try {
-    const res = await apiClient.get<PublicDestinationDetail>(
-      `/public/destinations/${encodeURIComponent(slug)}`
-    );
-    return res.data;
-  } catch {
-    return null;
+export const getPublicDestinationDetail = cache(
+  async (slug: string): Promise<PublicDestinationDetail | null> => {
+    try {
+      const res = await apiClient.get<PublicDestinationDetail>(
+        `/public/destinations/${encodeURIComponent(slug)}`,
+        { next: { revalidate: 3600, tags: ["public-destinations", `destination-${slug}`] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
   }
-}
+);
 
-export async function getPublicCategories(): Promise<PublicCategoryItem[]> {
+export const getPublicCategories = cache(async (): Promise<PublicCategoryItem[]> => {
   try {
-    const res = await apiClient.get<PublicCategoryItem[]>("/public/categories");
+    const res = await apiClient.get<PublicCategoryItem[]>("/public/categories", {
+      next: { revalidate: 86400, tags: ["public-categories"] },
+    });
     return res.data;
   } catch {
     return [];
   }
-}
+});
+
+const fetchCategoryDetailByPath = cache(
+  async (path: string): Promise<PublicCategoryDetail | null> => {
+    try {
+      const res = await apiClient.get<PublicCategoryDetail>(path, {
+        next: { revalidate: 180, tags: ["public-categories", "public-services"] },
+      });
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicCategoryDetail(
   slug: string,
@@ -131,15 +179,22 @@ export async function getPublicCategoryDetail(
     page_size?: number;
   }
 ): Promise<PublicCategoryDetail | null> {
-  try {
-    const res = await apiClient.get<PublicCategoryDetail>(
-      `/public/categories/${encodeURIComponent(slug)}${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchCategoryDetailByPath(`/public/categories/${encodeURIComponent(slug)}${qs(params ?? {})}`);
 }
+
+const fetchServicesByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicServiceSummary> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicServiceSummary>>(
+        `/public/services${query}`,
+        { next: { revalidate: 180, tags: ["public-services"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicServices(params?: {
   category?: string;
@@ -153,26 +208,36 @@ export async function getPublicServices(params?: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicServiceSummary> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicServiceSummary>>(
-      `/public/services${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchServicesByQuery(qs(params ?? {}));
 }
 
-export async function getPublicServiceDetail(slug: string): Promise<PublicServiceDetail | null> {
-  try {
-    const res = await apiClient.get<PublicServiceDetail>(
-      `/public/services/${encodeURIComponent(slug)}`
-    );
-    return res.data;
-  } catch {
-    return null;
+export const getPublicServiceDetail = cache(
+  async (slug: string): Promise<PublicServiceDetail | null> => {
+    try {
+      const res = await apiClient.get<PublicServiceDetail>(
+        `/public/services/${encodeURIComponent(slug)}`,
+        { next: { revalidate: 180, tags: ["public-services", `service-${slug}`] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
   }
-}
+);
+
+const fetchBusinessesByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicBusinessSummary> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicBusinessSummary>>(
+        `/public/businesses${query}`,
+        { next: { revalidate: 180, tags: ["public-businesses"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicBusinesses(params?: {
   q?: string;
@@ -182,26 +247,36 @@ export async function getPublicBusinesses(params?: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicBusinessSummary> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicBusinessSummary>>(
-      `/public/businesses${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchBusinessesByQuery(qs(params ?? {}));
 }
 
-export async function getPublicBusinessDetail(slug: string): Promise<PublicBusinessDetail | null> {
-  try {
-    const res = await apiClient.get<PublicBusinessDetail>(
-      `/public/businesses/${encodeURIComponent(slug)}`
-    );
-    return res.data;
-  } catch {
-    return null;
+export const getPublicBusinessDetail = cache(
+  async (slug: string): Promise<PublicBusinessDetail | null> => {
+    try {
+      const res = await apiClient.get<PublicBusinessDetail>(
+        `/public/businesses/${encodeURIComponent(slug)}`,
+        { next: { revalidate: 180, tags: ["public-businesses", `business-${slug}`] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
   }
-}
+);
+
+const fetchCultureByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicCultureItem> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicCultureItem>>(
+        `/public/culture${query}`,
+        { next: { revalidate: 3600, tags: ["public-culture"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicCulture(params?: {
   category?: string;
@@ -211,15 +286,22 @@ export async function getPublicCulture(params?: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicCultureItem> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicCultureItem>>(
-      `/public/culture${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchCultureByQuery(qs(params ?? {}));
 }
+
+const fetchEventsByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicEventItem> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicEventItem>>(
+        `/public/events${query}`,
+        { next: { revalidate: 600, tags: ["public-events"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function getPublicEvents(params?: {
   district?: string;
@@ -229,26 +311,34 @@ export async function getPublicEvents(params?: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicEventItem> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicEventItem>>(
-      `/public/events${qs(params ?? {})}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchEventsByQuery(qs(params ?? {}));
 }
 
-export async function getPublicEventDetail(slug: string): Promise<PublicEventItem | null> {
+export const getPublicEventDetail = cache(async (slug: string): Promise<PublicEventItem | null> => {
   try {
     const res = await apiClient.get<PublicEventItem>(
-      `/public/events/${encodeURIComponent(slug)}`
+      `/public/events/${encodeURIComponent(slug)}`,
+      { next: { revalidate: 600, tags: ["public-events", `event-${slug}`] } }
     );
     return res.data;
   } catch {
     return null;
   }
-}
+});
+
+const fetchSearchByQuery = cache(
+  async (query: string): Promise<PaginatedData<PublicSearchResultItem> | null> => {
+    try {
+      const res = await apiClient.get<PaginatedData<PublicSearchResultItem>>(
+        `/public/search${query}`,
+        { next: { revalidate: 120, tags: ["public-search"] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
 
 export async function searchPublicContent(params: {
   q?: string;
@@ -259,14 +349,7 @@ export async function searchPublicContent(params: {
   page?: number;
   page_size?: number;
 }): Promise<PaginatedData<PublicSearchResultItem> | null> {
-  try {
-    const res = await apiClient.get<PaginatedData<PublicSearchResultItem>>(
-      `/public/search${qs(params)}`
-    );
-    return res.data;
-  } catch {
-    return null;
-  }
+  return fetchSearchByQuery(qs(params));
 }
 
 export async function getSearchSuggestions(
@@ -277,7 +360,7 @@ export async function getSearchSuggestions(
   try {
     const res = await apiClient.get<PublicSearchSuggestion[]>(
       `/public/search/suggestions${qs({ q: q.trim(), limit: 8 })}`,
-      { signal }
+      { signal, cache: "no-store", timeoutMs: 5000 }
     );
     return res.data;
   } catch {
@@ -285,16 +368,17 @@ export async function getSearchSuggestions(
   }
 }
 
-export async function getMapLocations(district?: string): Promise<PublicMapMarker[]> {
+export const getMapLocations = cache(async (district?: string): Promise<PublicMapMarker[]> => {
   try {
     const res = await apiClient.get<PublicMapMarker[]>(
-      `/public/map/locations${qs({ district })}`
+      `/public/map/locations${qs({ district })}`,
+      { next: { revalidate: 300, tags: ["public-destinations", "public-businesses"] } }
     );
     return res.data;
   } catch {
     return [];
   }
-}
+});
 
 export async function submitContactInquiry(
   payload: ContactInquiryPayload

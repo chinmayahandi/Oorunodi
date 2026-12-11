@@ -1,11 +1,14 @@
 """RLS-enforced public tourism repository querying Supabase via anon client."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 import hashlib
 import logging
 import math
 import re
-from typing import Any
+import threading
+import time
+from typing import Any, Callable
 import uuid
 
 from fastapi import status
@@ -42,6 +45,33 @@ from app.schemas.public import (
 )
 
 logger = logging.getLogger("oorunodi.repositories.public")
+
+# Short-lived, thread-safe public lookup cache (never stores private/user records).
+# Bypassed automatically when a test injects an explicit mock anon_client.
+_CACHE_LOCK = threading.Lock()
+_PUBLIC_LOOKUP_CACHE: dict[str, tuple[float, Any]] = {}
+
+
+def invalidate_public_cache(prefix: str | None = None) -> None:
+    """Clear in-memory public reference caches immediately after admin/business mutations."""
+    with _CACHE_LOCK:
+        if prefix is None:
+            _PUBLIC_LOOKUP_CACHE.clear()
+        else:
+            for key in [k for k in _PUBLIC_LOOKUP_CACHE if k.startswith(prefix)]:
+                _PUBLIC_LOOKUP_CACHE.pop(key, None)
+
+
+def _run_parallel(tasks: dict[str, Callable[[], Any]]) -> dict[str, Any]:
+    """Execute independent read-only DB calls concurrently with bounded worker threads."""
+    if len(tasks) <= 1:
+        return {k: fn() for k, fn in tasks.items()}
+    results: dict[str, Any] = {}
+    with ThreadPoolExecutor(max_workers=min(6, len(tasks))) as pool:
+        futures = {name: pool.submit(fn) for name, fn in tasks.items()}
+        for name, future in futures.items():
+            results[name] = future.result()
+    return results
 
 CATEGORY_DETAIL_TABLE_MAP: dict[str, str] = {
     "accommodation": "accommodation_details",
@@ -100,7 +130,29 @@ class PublicRepository:
     def _service(self) -> Client:
         return self._service_client or get_service_supabase_client()
 
+    def _cache_get(self, key: str) -> Any | None:
+        if self._anon_client is not None:
+            return None
+        now = time.monotonic()
+        with _CACHE_LOCK:
+            entry = _PUBLIC_LOOKUP_CACHE.get(key)
+            if entry and entry[0] > now:
+                return entry[1]
+            if entry:
+                _PUBLIC_LOOKUP_CACHE.pop(key, None)
+        return None
+
+    def _cache_set(self, key: str, value: Any, ttl_seconds: float) -> Any:
+        if self._anon_client is not None:
+            return value
+        with _CACHE_LOCK:
+            _PUBLIC_LOOKUP_CACHE[key] = (time.monotonic() + ttl_seconds, value)
+        return value
+
     def _district_lookup(self) -> dict[str, dict[str, Any]]:
+        cached = self._cache_get("districts_lookup")
+        if cached is not None:
+            return cached
         try:
             rows = (
                 self._anon()
@@ -128,22 +180,28 @@ class PublicRepository:
             if not item.get("slug"):
                 item["slug"] = re.sub(r"[^a-z0-9]+", "-", str(item["name"]).lower()).strip("-")
             result[str(item["id"])] = item
-        return result
+        return self._cache_set("districts_lookup", result, 120.0)
 
     def _category_lookup(self) -> dict[str, dict[str, Any]]:
+        cached = self._cache_get("categories_lookup")
+        if cached is not None:
+            return cached
         rows = (
             self._anon()
             .table("business_categories")
-            .select("*")
+            .select("id, slug, name, name_kn, description, icon_name, display_order")
             .eq("is_active", True)
             .order("display_order")
             .execute()
             .data
             or []
         )
-        return {str(r["id"]): dict(r) for r in rows}
+        return self._cache_set("categories_lookup", {str(r["id"]): dict(r) for r in rows}, 120.0)
 
     def _approved_business_map(self) -> dict[str, dict[str, Any]]:
+        cached = self._cache_get("approved_businesses_map")
+        if cached is not None:
+            return cached
         rows = (
             self._anon()
             .table("businesses")
@@ -158,7 +216,7 @@ class PublicRepository:
             .data
             or []
         )
-        return {str(r["id"]): dict(r) for r in rows}
+        return self._cache_set("approved_businesses_map", {str(r["id"]): dict(r) for r in rows}, 30.0)
 
     def list_states(self) -> list[PublicStateItem]:
         rows = (
@@ -212,73 +270,84 @@ class PublicRepository:
     ) -> PaginatedData[PublicDistrictSummary]:
         client = self._anon()
         term = _sanitize_search_term(q)
-        try:
-            query = client.table("districts").select("*").eq("is_active", True)
-            if region:
-                query = query.ilike("region", f"%{_sanitize_search_term(region)}%")
-            if featured is not None:
-                query = query.eq("is_featured", featured)
-            if tourism_type:
-                query = query.contains("tourism_types", [tourism_type.strip().lower()])
-            if term:
-                query = query.or_(f"name.ilike.%{term}%,name_kn.ilike.%{term}%,overview.ilike.%{term}%,region.ilike.%{term}%")
+        def _fetch_district_rows() -> list[dict[str, Any]]:
+            select_cols = (
+                "id, code, slug, name, name_kn, region, overview, overview_kn, "
+                "tourism_types, cover_image_url, image_attribution, latitude, longitude, is_featured"
+            )
+            try:
+                query = client.table("districts").select(select_cols).eq("is_active", True)
+                if region:
+                    query = query.ilike("region", f"%{_sanitize_search_term(region)}%")
+                if featured is not None:
+                    query = query.eq("is_featured", featured)
+                if tourism_type:
+                    query = query.contains("tourism_types", [tourism_type.strip().lower()])
+                if term:
+                    query = query.or_(f"name.ilike.%{term}%,name_kn.ilike.%{term}%,overview.ilike.%{term}%,region.ilike.%{term}%")
 
-            if sort == "alpha_desc":
-                query = query.order("name", desc=True)
-            elif sort == "alpha_asc":
-                query = query.order("name", desc=False)
-            else:
-                query = query.order("is_featured", desc=True).order("name", desc=False)
+                if sort == "alpha_desc":
+                    query = query.order("name", desc=True)
+                elif sort == "alpha_asc":
+                    query = query.order("name", desc=False)
+                else:
+                    query = query.order("is_featured", desc=True).order("name", desc=False)
 
-            rows = query.execute().data or []
-        except Exception as exc:
-            logger.warning("Districts query fallback (%s): using pre-0010 schema compatibility.", type(exc).__name__)
-            rows = client.table("districts").select("*").eq("is_active", True).order("name").execute().data or []
-            if region:
-                r_low = _sanitize_search_term(region).lower()
-                rows = [r for r in rows if r_low in str(r.get("region") or "").lower()]
-            if term:
-                t_low = term.lower()
-                rows = [
-                    r
-                    for r in rows
-                    if t_low in str(r.get("name") or "").lower()
-                    or t_low in str(r.get("name_kn") or "").lower()
-                    or t_low in str(r.get("region") or "").lower()
-                ]
-            if sort == "alpha_desc":
-                rows = sorted(rows, key=lambda r: str(r.get("name") or ""), reverse=True)
+                return query.execute().data or []
+            except Exception as exc:
+                logger.warning("Districts query fallback (%s): using pre-0010 schema compatibility.", type(exc).__name__)
+                fallback_rows = client.table("districts").select("*").eq("is_active", True).order("name").execute().data or []
+                if region:
+                    r_low = _sanitize_search_term(region).lower()
+                    fallback_rows = [r for r in fallback_rows if r_low in str(r.get("region") or "").lower()]
+                if term:
+                    t_low = term.lower()
+                    fallback_rows = [
+                        r
+                        for r in fallback_rows
+                        if t_low in str(r.get("name") or "").lower()
+                        or t_low in str(r.get("name_kn") or "").lower()
+                        or t_low in str(r.get("region") or "").lower()
+                    ]
+                if sort == "alpha_desc":
+                    fallback_rows = sorted(fallback_rows, key=lambda r: str(r.get("name") or ""), reverse=True)
+                return fallback_rows
 
-        # Aggregate live published destination & approved business counts per district
-        dest_rows = (
-            client.table("destinations")
-            .select("district_id")
-            .eq("publication_status", "published")
-            .is_("deleted_at", "null")
-            .execute()
-            .data
-            or []
+        def _fetch_dest_counts() -> dict[str, int]:
+            dest_rows = (
+                client.table("destinations")
+                .select("district_id")
+                .eq("publication_status", "published")
+                .is_("deleted_at", "null")
+                .execute()
+                .data
+                or []
+            )
+            counts: dict[str, int] = {}
+            for d in dest_rows:
+                did = str(d["district_id"])
+                counts[did] = counts.get(did, 0) + 1
+            return counts
+
+        def _fetch_biz_counts() -> dict[str, int]:
+            biz_map = self._approved_business_map()
+            counts: dict[str, int] = {}
+            for b in biz_map.values():
+                if b.get("district_id"):
+                    did = str(b["district_id"])
+                    counts[did] = counts.get(did, 0) + 1
+            return counts
+
+        parallel = _run_parallel(
+            {
+                "rows": _fetch_district_rows,
+                "dest_counts": _fetch_dest_counts,
+                "biz_counts": _fetch_biz_counts,
+            }
         )
-        dest_counts: dict[str, int] = {}
-        for d in dest_rows:
-            did = str(d["district_id"])
-            dest_counts[did] = dest_counts.get(did, 0) + 1
-
-        biz_rows = (
-            client.table("businesses")
-            .select("district_id")
-            .eq("verification_status", "approved")
-            .eq("publication_status", "published")
-            .is_("deleted_at", "null")
-            .execute()
-            .data
-            or []
-        )
-        biz_counts: dict[str, int] = {}
-        for b in biz_rows:
-            if b.get("district_id"):
-                did = str(b["district_id"])
-                biz_counts[did] = biz_counts.get(did, 0) + 1
+        rows = parallel["rows"]
+        dest_counts = parallel["dest_counts"]
+        biz_counts = parallel["biz_counts"]
 
         total = len(rows)
         start = (page - 1) * page_size
@@ -342,12 +411,24 @@ class PublicRepository:
             r.get("slug") or re.sub(r"[^a-z0-9]+", "-", str(r["name"]).lower()).strip("-")
         )
 
-        taluks = self.list_taluks(district_id=did)
-        destinations = self.list_destinations(district_slug=resolved_slug, page=1, page_size=50).items
-        businesses = self.list_businesses(district_slug=resolved_slug, page=1, page_size=24).items
-        culture = self.list_culture(district_slug=resolved_slug, page=1, page_size=20).items
-        events = self.list_events(district_slug=resolved_slug, page=1, page_size=20).items
-        categories = self.list_categories()
+        # Warm district lookup once so child queries reuse it in parallel
+        self._district_lookup()
+        bundle = _run_parallel(
+            {
+                "taluks": lambda: self.list_taluks(district_id=did),
+                "destinations": lambda: self.list_destinations(district_slug=resolved_slug, page=1, page_size=50).items,
+                "businesses": lambda: self.list_businesses(district_slug=resolved_slug, page=1, page_size=24).items,
+                "culture": lambda: self.list_culture(district_slug=resolved_slug, page=1, page_size=20).items,
+                "events": lambda: self.list_events(district_slug=resolved_slug, page=1, page_size=20).items,
+                "categories": self.list_categories,
+            }
+        )
+        taluks = bundle["taluks"]
+        destinations = bundle["destinations"]
+        businesses = bundle["businesses"]
+        culture = bundle["culture"]
+        events = bundle["events"]
+        categories = bundle["categories"]
 
         return PublicDistrictDetail(
             id=did,
@@ -445,7 +526,10 @@ class PublicRepository:
         client = self._anon()
         query = (
             client.table("destinations")
-            .select("*")
+            .select(
+                "id, slug, name, name_kn, district_id, locality, description, description_kn, "
+                "tourism_types, best_time_to_visit, best_time_to_visit_kn, latitude, longitude, is_featured"
+            )
             .eq("publication_status", "published")
             .is_("deleted_at", "null")
         )
@@ -501,18 +585,52 @@ class PublicRepository:
 
         r = rows[0]
         did = str(r["id"])
-        summary = self._hydrate_destinations([r])[0]
+        districts = self._district_lookup()
+        dist = districts.get(str(r["district_id"]), {})
 
-        img_rows = (
-            client.table("destination_images")
-            .select("*")
-            .eq("destination_id", did)
-            .order("is_primary", desc=True)
-            .order("sort_order")
-            .execute()
-            .data
-            or []
+        def _fetch_dest_images() -> list[dict[str, Any]]:
+            return (
+                client.table("destination_images")
+                .select("id, secure_url, alt_text, alt_text_kn, attribution, is_primary")
+                .eq("destination_id", did)
+                .order("is_primary", desc=True)
+                .order("sort_order")
+                .execute()
+                .data
+                or []
+            )
+
+        def _fetch_nearby_dests() -> list[PublicDestinationSummary]:
+            nearby_rows = (
+                client.table("destinations")
+                .select(
+                    "id, slug, name, name_kn, district_id, locality, description, "
+                    "description_kn, tourism_types, best_time_to_visit, best_time_to_visit_kn, "
+                    "latitude, longitude, is_featured"
+                )
+                .eq("district_id", r["district_id"])
+                .neq("id", did)
+                .eq("publication_status", "published")
+                .is_("deleted_at", "null")
+                .limit(4)
+                .execute()
+                .data
+                or []
+            )
+            return self._hydrate_destinations(nearby_rows)
+
+        bundle = _run_parallel(
+            {
+                "images": _fetch_dest_images,
+                "nearby_destinations": _fetch_nearby_dests,
+                "nearby_businesses": lambda: (
+                    self.list_businesses(district_slug=dist.get("slug"), page=1, page_size=6).items
+                    if dist.get("slug")
+                    else []
+                ),
+            }
         )
+        img_rows = bundle["images"]
         images = [
             PublicImageItem(
                 id=str(i["id"]),
@@ -524,28 +642,29 @@ class PublicRepository:
             )
             for i in img_rows
         ]
-
-        nearby_dest_rows = (
-            client.table("destinations")
-            .select("*")
-            .eq("district_id", r["district_id"])
-            .neq("id", did)
-            .eq("publication_status", "published")
-            .is_("deleted_at", "null")
-            .limit(4)
-            .execute()
-            .data
-            or []
-        )
-        nearby_destinations = self._hydrate_destinations(nearby_dest_rows)
-        nearby_businesses = (
-            self.list_businesses(district_slug=summary.district_slug, page=1, page_size=6).items
-            if summary.district_slug
-            else []
-        )
+        primary_img = images[0] if images else None
+        nearby_destinations = bundle["nearby_destinations"]
+        nearby_businesses = bundle["nearby_businesses"]
 
         return PublicDestinationDetail(
-            **summary.model_dump(),
+            id=did,
+            slug=str(r["slug"]),
+            name=str(r["name"]),
+            name_kn=r.get("name_kn"),
+            district_id=str(r["district_id"]),
+            district_name=dist.get("name"),
+            district_slug=dist.get("slug"),
+            locality=r.get("locality"),
+            description=str(r["description"]),
+            description_kn=r.get("description_kn"),
+            tourism_types=list(r.get("tourism_types") or []),
+            best_time_to_visit=r.get("best_time_to_visit"),
+            best_time_to_visit_kn=r.get("best_time_to_visit_kn"),
+            latitude=_to_float(r.get("latitude")),
+            longitude=_to_float(r.get("longitude")),
+            primary_image_url=primary_img.secure_url if primary_img else None,
+            primary_image_alt=primary_img.alt_text if primary_img else None,
+            is_featured=bool(r.get("is_featured", False)),
             historical_info=r.get("historical_info"),
             historical_info_kn=r.get("historical_info_kn"),
             cultural_info=r.get("cultural_info"),
@@ -640,55 +759,67 @@ class PublicRepository:
             return []
 
         service_ids = [str(r["id"]) for r in eligible_rows]
-        img_rows = (
-            client.table("service_images")
-            .select("service_id, secure_url, is_primary, sort_order")
-            .in_("service_id", service_ids)
-            .order("is_primary", desc=True)
-            .order("sort_order")
-            .execute()
-            .data
-            or []
-        )
-        primary_imgs: dict[str, str] = {}
-        for img in img_rows:
-            sid = str(img["service_id"])
-            if sid not in primary_imgs:
-                primary_imgs[sid] = str(img["secure_url"])
-
-        pricing_rows = (
-            client.table("service_pricing")
-            .select("service_id, base_amount_paise, unit_type")
-            .in_("service_id", service_ids)
-            .eq("is_active", True)
-            .order("base_amount_paise")
-            .execute()
-            .data
-            or []
-        )
-        min_pricing: dict[str, dict[str, Any]] = {}
-        for pr in pricing_rows:
-            sid = str(pr["service_id"])
-            if sid not in min_pricing:
-                min_pricing[sid] = pr
-
-        # Batch fetch category-specific details per category present
-        details_by_service: dict[str, dict[str, Any]] = {}
         by_cat: dict[str, list[str]] = {}
         for r in eligible_rows:
             by_cat.setdefault(str(r["category_slug"]), []).append(str(r["id"]))
-        for cat_slug, sids in by_cat.items():
-            table_name = CATEGORY_DETAIL_TABLE_MAP.get(cat_slug)
-            if not table_name:
-                continue
-            d_rows = (
-                client.table(table_name)
-                .select("*")
-                .in_("service_id", sids)
+
+        def _fetch_svc_images() -> list[dict[str, Any]]:
+            return (
+                client.table("service_images")
+                .select("service_id, secure_url, is_primary, sort_order")
+                .in_("service_id", service_ids)
+                .order("is_primary", desc=True)
+                .order("sort_order")
                 .execute()
                 .data
                 or []
             )
+
+        def _fetch_svc_pricing() -> list[dict[str, Any]]:
+            return (
+                client.table("service_pricing")
+                .select("service_id, base_amount_paise, unit_type")
+                .in_("service_id", service_ids)
+                .eq("is_active", True)
+                .order("base_amount_paise")
+                .execute()
+                .data
+                or []
+            )
+
+        tasks: dict[str, Callable[[], Any]] = {
+            "images": _fetch_svc_images,
+            "pricing": _fetch_svc_pricing,
+        }
+        for cat_slug, sids in by_cat.items():
+            table_name = CATEGORY_DETAIL_TABLE_MAP.get(cat_slug)
+            if table_name:
+                tasks[f"cat:{cat_slug}"] = (
+                    lambda tn=table_name, ids=sids: client.table(tn)
+                    .select("*")
+                    .in_("service_id", ids)
+                    .execute()
+                    .data
+                    or []
+                )
+
+        bundle = _run_parallel(tasks)
+        primary_imgs: dict[str, str] = {}
+        for img in bundle["images"]:
+            sid = str(img["service_id"])
+            if sid not in primary_imgs:
+                primary_imgs[sid] = str(img["secure_url"])
+
+        min_pricing: dict[str, dict[str, Any]] = {}
+        for pr in bundle["pricing"]:
+            sid = str(pr["service_id"])
+            if sid not in min_pricing:
+                min_pricing[sid] = pr
+
+        details_by_service: dict[str, dict[str, Any]] = {}
+        for key, d_rows in bundle.items():
+            if not key.startswith("cat:"):
+                continue
             for dr in d_rows:
                 details_by_service[str(dr["service_id"])] = {
                     k: v
@@ -837,15 +968,60 @@ class PublicRepository:
         summary = hydrated[0]
         raw = rows[0]
 
-        img_rows = (
-            client.table("service_images")
-            .select("*")
-            .eq("service_id", summary.id)
-            .order("is_primary", desc=True)
-            .order("sort_order")
-            .execute()
-            .data
-            or []
+        bundle = _run_parallel(
+            {
+                "images": lambda: (
+                    client.table("service_images")
+                    .select("id, secure_url, alt_text, is_primary")
+                    .eq("service_id", summary.id)
+                    .order("is_primary", desc=True)
+                    .order("sort_order")
+                    .execute()
+                    .data
+                    or []
+                ),
+                "pricing": lambda: (
+                    client.table("service_pricing")
+                    .select("id, pricing_label, unit_type, currency, base_amount_paise, tax_rate_bps")
+                    .eq("service_id", summary.id)
+                    .eq("is_active", True)
+                    .order("base_amount_paise")
+                    .execute()
+                    .data
+                    or []
+                ),
+                "amenities": lambda: (
+                    client.table("service_amenities")
+                    .select("amenity_key, amenity_label, amenity_label_kn")
+                    .eq("service_id", summary.id)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "reviews": lambda: (
+                    client.table("reviews")
+                    .select("id, rating, title, comment, created_at")
+                    .eq("service_id", summary.id)
+                    .eq("is_published", True)
+                    .order("created_at", desc=True)
+                    .limit(10)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "related": lambda: [
+                    s
+                    for s in self.list_services(
+                        category_slug=summary.category_slug, page=1, page_size=4
+                    ).items
+                    if s.id != summary.id
+                ][:3],
+                "nearby_dests": lambda: (
+                    self.list_destinations(district_slug=summary.district_slug, page=1, page_size=3).items
+                    if summary.district_slug
+                    else []
+                ),
+            }
         )
         images = [
             PublicImageItem(
@@ -854,18 +1030,8 @@ class PublicRepository:
                 alt_text=i.get("alt_text"),
                 is_primary=bool(i.get("is_primary", False)),
             )
-            for i in img_rows
+            for i in bundle["images"]
         ]
-        pricing_rows = (
-            client.table("service_pricing")
-            .select("*")
-            .eq("service_id", summary.id)
-            .eq("is_active", True)
-            .order("base_amount_paise")
-            .execute()
-            .data
-            or []
-        )
         pricing = [
             PublicServicePricingItem(
                 id=str(p["id"]),
@@ -875,38 +1041,12 @@ class PublicRepository:
                 base_amount_paise=int(p["base_amount_paise"]),
                 tax_rate_bps=int(p["tax_rate_bps"]),
             )
-            for p in pricing_rows
+            for p in bundle["pricing"]
         ]
-        amenity_rows = (
-            client.table("service_amenities")
-            .select("amenity_key, amenity_label, amenity_label_kn")
-            .eq("service_id", summary.id)
-            .execute()
-            .data
-            or []
-        )
-        review_rows = (
-            client.table("reviews")
-            .select("id, rating, title, comment, created_at")
-            .eq("service_id", summary.id)
-            .eq("is_published", True)
-            .order("created_at", desc=True)
-            .limit(10)
-            .execute()
-            .data
-            or []
-        )
-        reviews = [PublicReviewItem(**rv) for rv in review_rows]
-        related = [
-            s
-            for s in self.list_services(category_slug=summary.category_slug, page=1, page_size=4).items
-            if s.id != summary.id
-        ][:3]
-        nearby_dests = (
-            self.list_destinations(district_slug=summary.district_slug, page=1, page_size=3).items
-            if summary.district_slug
-            else []
-        )
+        amenity_rows = bundle["amenities"]
+        reviews = [PublicReviewItem(**rv) for rv in bundle["reviews"]]
+        related = bundle["related"]
+        nearby_dests = bundle["nearby_dests"]
 
         return PublicServiceDetail(
             **summary.model_dump(),
@@ -927,49 +1067,54 @@ class PublicRepository:
         categories = self._category_lookup()
         biz_ids = [str(r["id"]) for r in rows]
 
-        img_rows = (
-            client.table("business_images")
-            .select("business_id, image_role, secure_url")
-            .in_("business_id", biz_ids)
-            .eq("is_active", True)
-            .execute()
-            .data
-            or []
+        bundle = _run_parallel(
+            {
+                "images": lambda: (
+                    client.table("business_images")
+                    .select("business_id, image_role, secure_url")
+                    .in_("business_id", biz_ids)
+                    .eq("is_active", True)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "mappings": lambda: (
+                    client.table("business_category_mappings")
+                    .select("business_id, category_id")
+                    .in_("business_id", biz_ids)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "reviews": lambda: (
+                    client.table("reviews")
+                    .select("business_id, rating")
+                    .in_("business_id", biz_ids)
+                    .eq("is_published", True)
+                    .execute()
+                    .data
+                    or []
+                ),
+            }
         )
+
         cover_imgs: dict[str, str] = {}
         profile_imgs: dict[str, str] = {}
-        for img in img_rows:
+        for img in bundle["images"]:
             bid = str(img["business_id"])
             if img["image_role"] == "cover" and bid not in cover_imgs:
                 cover_imgs[bid] = str(img["secure_url"])
             if img["image_role"] == "profile" and bid not in profile_imgs:
                 profile_imgs[bid] = str(img["secure_url"])
 
-        map_rows = (
-            client.table("business_category_mappings")
-            .select("business_id, category_id")
-            .in_("business_id", biz_ids)
-            .execute()
-            .data
-            or []
-        )
         biz_cats: dict[str, list[str]] = {}
-        for m in map_rows:
+        for m in bundle["mappings"]:
             cat = categories.get(str(m["category_id"]))
             if cat:
                 biz_cats.setdefault(str(m["business_id"]), []).append(str(cat["slug"]))
 
-        rev_rows = (
-            client.table("reviews")
-            .select("business_id, rating")
-            .in_("business_id", biz_ids)
-            .eq("is_published", True)
-            .execute()
-            .data
-            or []
-        )
         ratings: dict[str, list[int]] = {}
-        for rv in rev_rows:
+        for rv in bundle["reviews"]:
             ratings.setdefault(str(rv["business_id"]), []).append(int(rv["rating"]))
 
         results: list[PublicBusinessSummary] = []
@@ -1064,30 +1209,38 @@ class PublicRepository:
         bid = str(r["id"])
         summary = self._hydrate_businesses([r])[0]
 
-        addr_rows = (
-            client.table("business_addresses")
-            .select("latitude, longitude")
-            .eq("business_id", bid)
-            .eq("is_primary", True)
-            .limit(1)
-            .execute()
-            .data
-            or []
+        bundle = _run_parallel(
+            {
+                "addr": lambda: (
+                    client.table("business_addresses")
+                    .select("latitude, longitude")
+                    .eq("business_id", bid)
+                    .eq("is_primary", True)
+                    .limit(1)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "services": lambda: self.list_services(
+                    business_slug=summary.slug, page=1, page_size=50
+                ).items,
+                "reviews": lambda: (
+                    client.table("reviews")
+                    .select("id, rating, title, comment, created_at")
+                    .eq("business_id", bid)
+                    .eq("is_published", True)
+                    .order("created_at", desc=True)
+                    .limit(10)
+                    .execute()
+                    .data
+                    or []
+                ),
+            }
         )
+        addr_rows = bundle["addr"]
         addr = addr_rows[0] if addr_rows else {}
-        services = self.list_services(business_slug=summary.slug, page=1, page_size=50).items
-        rev_rows = (
-            client.table("reviews")
-            .select("id, rating, title, comment, created_at")
-            .eq("business_id", bid)
-            .eq("is_published", True)
-            .order("created_at", desc=True)
-            .limit(10)
-            .execute()
-            .data
-            or []
-        )
-        reviews = [PublicReviewItem(**rv) for rv in rev_rows]
+        services = bundle["services"]
+        reviews = [PublicReviewItem(**rv) for rv in bundle["reviews"]]
 
         return PublicBusinessDetail(
             **summary.model_dump(),
@@ -1340,29 +1493,43 @@ class PublicRepository:
         page: int = 1,
         page_size: int = 12,
     ) -> PaginatedData[PublicSearchResultItem]:
-        results: list[PublicSearchResultItem] = []
+        # Pre-warm reference lookups once so concurrent branches hit in-memory TTL cache
+        _run_parallel(
+            {
+                "districts": self._district_lookup,
+                "categories": self._category_lookup,
+                "businesses": self._approved_business_map,
+            }
+        )
+
+        search_tasks: dict[str, Callable[[], list[PublicSearchResultItem]]] = {}
 
         if entity_type in (None, "", "all", "district") and not category_slug:
-            for d in self.list_districts(q=q, page=1, page_size=20).items:
-                if district_slug and d.slug != district_slug:
-                    continue
-                results.append(
-                    PublicSearchResultItem(
-                        entity_type="district",
-                        id=d.id,
-                        slug=d.slug,
-                        title=d.name,
-                        title_kn=d.name_kn,
-                        subtitle=d.region or "Karnataka District",
-                        district_name=d.name,
-                        image_url=d.cover_image_url,
-                        href=f"/districts/{d.slug}",
+            def _search_districts() -> list[PublicSearchResultItem]:
+                out: list[PublicSearchResultItem] = []
+                for d in self.list_districts(q=q, page=1, page_size=20).items:
+                    if district_slug and d.slug != district_slug:
+                        continue
+                    out.append(
+                        PublicSearchResultItem(
+                            entity_type="district",
+                            id=d.id,
+                            slug=d.slug,
+                            title=d.name,
+                            title_kn=d.name_kn,
+                            subtitle=d.region or "Karnataka District",
+                            district_name=d.name,
+                            image_url=d.cover_image_url,
+                            href=f"/districts/{d.slug}",
+                        )
                     )
-                )
+                return out
+
+            search_tasks["district"] = _search_districts
 
         if entity_type in (None, "", "all", "destination") and not category_slug:
-            for dest in self.list_destinations(q=q, district_slug=district_slug, page=1, page_size=24).items:
-                results.append(
+            def _search_destinations() -> list[PublicSearchResultItem]:
+                return [
                     PublicSearchResultItem(
                         entity_type="destination",
                         id=dest.id,
@@ -1375,17 +1542,16 @@ class PublicRepository:
                         image_url=dest.primary_image_url,
                         href=f"/destinations/{dest.slug}",
                     )
-                )
+                    for dest in self.list_destinations(
+                        q=q, district_slug=district_slug, page=1, page_size=24
+                    ).items
+                ]
+
+            search_tasks["destination"] = _search_destinations
 
         if entity_type in (None, "", "all", "service"):
-            for svc in self.list_services(
-                q=q,
-                district_slug=district_slug,
-                category_slug=category_slug,
-                page=1,
-                page_size=24,
-            ).items:
-                results.append(
+            def _search_services() -> list[PublicSearchResultItem]:
+                return [
                     PublicSearchResultItem(
                         entity_type="service",
                         id=svc.id,
@@ -1398,17 +1564,20 @@ class PublicRepository:
                         image_url=svc.primary_image_url,
                         href=f"/services/{svc.slug}",
                     )
-                )
+                    for svc in self.list_services(
+                        q=q,
+                        district_slug=district_slug,
+                        category_slug=category_slug,
+                        page=1,
+                        page_size=24,
+                    ).items
+                ]
+
+            search_tasks["service"] = _search_services
 
         if entity_type in (None, "", "all", "business"):
-            for biz in self.list_businesses(
-                q=q,
-                district_slug=district_slug,
-                category_slug=category_slug,
-                page=1,
-                page_size=24,
-            ).items:
-                results.append(
+            def _search_businesses() -> list[PublicSearchResultItem]:
+                return [
                     PublicSearchResultItem(
                         entity_type="business",
                         id=biz.id,
@@ -1420,11 +1589,20 @@ class PublicRepository:
                         image_url=biz.cover_image_url or biz.profile_image_url,
                         href=f"/businesses/{biz.slug}",
                     )
-                )
+                    for biz in self.list_businesses(
+                        q=q,
+                        district_slug=district_slug,
+                        category_slug=category_slug,
+                        page=1,
+                        page_size=24,
+                    ).items
+                ]
+
+            search_tasks["business"] = _search_businesses
 
         if entity_type in (None, "", "all", "culture") and not category_slug:
-            for cul in self.list_culture(q=q, district_slug=district_slug, page=1, page_size=20).items:
-                results.append(
+            def _search_culture() -> list[PublicSearchResultItem]:
+                return [
                     PublicSearchResultItem(
                         entity_type="culture",
                         id=cul.id,
@@ -1437,11 +1615,16 @@ class PublicRepository:
                         image_url=cul.image_url,
                         href=f"/culture#{cul.slug}",
                     )
-                )
+                    for cul in self.list_culture(
+                        q=q, district_slug=district_slug, page=1, page_size=20
+                    ).items
+                ]
+
+            search_tasks["culture"] = _search_culture
 
         if entity_type in (None, "", "all", "event") and not category_slug:
-            for ev in self.list_events(q=q, district_slug=district_slug, page=1, page_size=20).items:
-                results.append(
+            def _search_events() -> list[PublicSearchResultItem]:
+                return [
                     PublicSearchResultItem(
                         entity_type="event",
                         id=ev.id,
@@ -1454,7 +1637,18 @@ class PublicRepository:
                         image_url=ev.image_url,
                         href=f"/events/{ev.slug}",
                     )
-                )
+                    for ev in self.list_events(
+                        q=q, district_slug=district_slug, page=1, page_size=20
+                    ).items
+                ]
+
+            search_tasks["event"] = _search_events
+
+        completed = _run_parallel(search_tasks)
+        results: list[PublicSearchResultItem] = []
+        for branch in ("district", "destination", "service", "business", "culture", "event"):
+            if branch in completed:
+                results.extend(completed[branch])
 
         if sort == "alpha_asc":
             results.sort(key=lambda item: item.title.lower())
@@ -1484,8 +1678,19 @@ class PublicRepository:
         ]
 
     def get_map_locations(self, *, district_slug: str | None = None) -> list[PublicMapMarker]:
+        self._district_lookup()
+        bundle = _run_parallel(
+            {
+                "destinations": lambda: self.list_destinations(
+                    district_slug=district_slug, page=1, page_size=50
+                ).items,
+                "businesses": lambda: self.list_businesses(
+                    district_slug=district_slug, page=1, page_size=50
+                ).items,
+            }
+        )
         markers: list[PublicMapMarker] = []
-        for dest in self.list_destinations(district_slug=district_slug, page=1, page_size=50).items:
+        for dest in bundle["destinations"]:
             if dest.latitude is not None and dest.longitude is not None:
                 markers.append(
                     PublicMapMarker(
@@ -1503,33 +1708,75 @@ class PublicRepository:
                     )
                 )
 
-        for biz in self.list_businesses(district_slug=district_slug, page=1, page_size=50).items:
-            detail = self.get_business_by_slug(biz.slug)
-            if detail.latitude is not None and detail.longitude is not None:
-                markers.append(
-                    PublicMapMarker(
-                        marker_type="business",
-                        id=biz.id,
-                        slug=biz.slug,
-                        title=biz.business_name,
-                        district_name=biz.district_name,
-                        district_slug=biz.district_slug,
-                        category=biz.categories[0] if biz.categories else "Verified Business",
-                        latitude=detail.latitude,
-                        longitude=detail.longitude,
-                        href=f"/businesses/{biz.slug}",
+        businesses: list[PublicBusinessSummary] = bundle["businesses"]
+        if businesses:
+            biz_ids = [b.id for b in businesses]
+            addr_rows = (
+                self._anon()
+                .table("business_addresses")
+                .select("business_id, latitude, longitude")
+                .in_("business_id", biz_ids)
+                .eq("is_primary", True)
+                .execute()
+                .data
+                or []
+            )
+            coords_by_biz = {str(a["business_id"]): a for a in addr_rows}
+            for biz in businesses:
+                coord = coords_by_biz.get(biz.id, {})
+                lat = _to_float(coord.get("latitude"))
+                lng = _to_float(coord.get("longitude"))
+                if lat is not None and lng is not None:
+                    markers.append(
+                        PublicMapMarker(
+                            marker_type="business",
+                            id=biz.id,
+                            slug=biz.slug,
+                            title=biz.business_name,
+                            district_name=biz.district_name,
+                            district_slug=biz.district_slug,
+                            category=biz.categories[0] if biz.categories else "Verified Business",
+                            latitude=lat,
+                            longitude=lng,
+                            href=f"/businesses/{biz.slug}",
+                        )
                     )
-                )
         return markers
 
     def get_home_data(self) -> PublicHomeData:
+        # Warm shared lookup caches once, then fetch all 6 homepage sections concurrently
+        _run_parallel(
+            {
+                "districts": self._district_lookup,
+                "categories": self._category_lookup,
+                "businesses": self._approved_business_map,
+            }
+        )
+        bundle = _run_parallel(
+            {
+                "categories": self.list_categories,
+                "featured_districts": lambda: self.list_districts(
+                    featured=True, page=1, page_size=6
+                ).items,
+                "featured_destinations": lambda: self.list_destinations(
+                    featured=True, page=1, page_size=6
+                ).items,
+                "featured_businesses": lambda: self.list_businesses(page=1, page_size=6).items,
+                "featured_culture": lambda: self.list_culture(
+                    featured=True, page=1, page_size=6
+                ).items,
+                "featured_events": lambda: self.list_events(
+                    featured=True, page=1, page_size=4
+                ).items,
+            }
+        )
         return PublicHomeData(
-            categories=self.list_categories(),
-            featured_districts=self.list_districts(featured=True, page=1, page_size=6).items,
-            featured_destinations=self.list_destinations(featured=True, page=1, page_size=6).items,
-            featured_businesses=self.list_businesses(page=1, page_size=6).items,
-            featured_culture=self.list_culture(featured=True, page=1, page_size=6).items,
-            featured_events=self.list_events(featured=True, page=1, page_size=4).items,
+            categories=bundle["categories"],
+            featured_districts=bundle["featured_districts"],
+            featured_destinations=bundle["featured_destinations"],
+            featured_businesses=bundle["featured_businesses"],
+            featured_culture=bundle["featured_culture"],
+            featured_events=bundle["featured_events"],
         )
 
     def create_contact_inquiry(

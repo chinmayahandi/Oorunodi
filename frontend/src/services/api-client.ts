@@ -35,9 +35,14 @@ export interface RequestOptions {
   timeoutMs?: number;
   retries?: number;
   signal?: AbortSignal;
+  cache?: RequestCache;
+  next?: {
+    revalidate?: number | false;
+    tags?: string[];
+  };
 }
 
-const DEFAULT_TIMEOUT_MS = 10000;
+const DEFAULT_TIMEOUT_MS = 8000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,11 +87,14 @@ export class ApiClient {
       timeoutMs = DEFAULT_TIMEOUT_MS,
       retries = 0,
       signal,
+      cache,
+      next,
     } = options;
 
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = `${this.baseUrl}${normalizedPath}`;
     const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    const isAuthenticated = Boolean(accessToken);
 
     let lastError: ApiClientError | null = null;
 
@@ -112,7 +120,9 @@ export class ApiClient {
           reqHeaders["Content-Type"] = "application/json";
         }
 
-        const response = await fetch(url, {
+        const fetchInit: RequestInit & {
+          next?: { revalidate?: number | false; tags?: string[] };
+        } = {
           method,
           headers: reqHeaders,
           body:
@@ -122,8 +132,18 @@ export class ApiClient {
                 ? (body as FormData)
                 : JSON.stringify(body),
           signal: controller.signal,
-          cache: "no-store",
-        });
+        };
+
+        // Never share or cache authenticated or mutating responses
+        if (isAuthenticated || method !== "GET") {
+          fetchInit.cache = "no-store";
+        } else if (next) {
+          fetchInit.next = next;
+        } else {
+          fetchInit.cache = cache ?? "no-store";
+        }
+
+        const response = await fetch(url, fetchInit);
 
         clearTimeout(timeoutId);
         signal?.removeEventListener("abort", abortHandler);

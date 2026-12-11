@@ -14,7 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getPublicBusinessDetail } from "@/services/public.service";
 import type { PublicMapMarker } from "@/types/public";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 180;
 
 export async function generateMetadata({
   params,

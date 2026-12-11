@@ -32,7 +32,7 @@ from app.utils.response import success_response
 
 router = APIRouter(prefix="/public", tags=["Public Tourism"])
 
-public_rate_limiter = SlidingWindowRateLimiter(max_requests=120, window_seconds=60, scope="public")
+public_rate_limiter = SlidingWindowRateLimiter(max_requests=180, window_seconds=60, scope="public")
 contact_rate_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=300, scope="contact")
 
 
@@ -41,34 +41,34 @@ def get_public_repository() -> PublicRepository:
     return PublicRepository()
 
 
-def _set_public_cache(response: Response, seconds: int = 60) -> None:
-    response.headers["Cache-Control"] = f"public, max-age={seconds}, stale-while-revalidate={seconds * 2}"
+def _set_public_cache(response: Response, seconds: int = 300) -> None:
+    response.headers["Cache-Control"] = f"public, s-maxage={seconds}, max-age={min(seconds, 120)}, stale-while-revalidate={seconds * 2}"
 
 
 @router.get("/home", response_model=APIResponse[PublicHomeData])
-async def get_public_home(
+def get_public_home(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicHomeData]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 600)
     return success_response(request=request, data=repo.get_home_data(), message="Public homepage loaded.")
 
 
 @router.get("/states", response_model=APIResponse[list[PublicStateItem]])
-async def get_public_states(
+def get_public_states(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[list[PublicStateItem]]:
-    _set_public_cache(response, 300)
+    _set_public_cache(response, 86400)
     return success_response(request=request, data=repo.list_states(), message="States retrieved.")
 
 
 @router.get("/districts", response_model=APIResponse[PaginatedData[PublicDistrictSummary]])
-async def get_public_districts(
+def get_public_districts(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
@@ -81,7 +81,7 @@ async def get_public_districts(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicDistrictSummary]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 86400 if not q else 120)
     data = repo.list_districts(
         q=q,
         region=region,
@@ -95,14 +95,14 @@ async def get_public_districts(
 
 
 @router.get("/districts/{slug}", response_model=APIResponse[PublicDistrictDetail])
-async def get_public_district_detail(
+def get_public_district_detail(
     slug: str,
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicDistrictDetail]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 3600)
     return success_response(
         request=request,
         data=repo.get_district_by_slug(slug),
@@ -111,7 +111,7 @@ async def get_public_district_detail(
 
 
 @router.get("/districts/{slug}/destinations", response_model=APIResponse[PaginatedData[PublicDestinationSummary]])
-async def get_district_destinations(
+def get_district_destinations(
     slug: str,
     request: Request,
     response: Response,
@@ -120,13 +120,13 @@ async def get_district_destinations(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicDestinationSummary]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 3600)
     data = repo.list_destinations(district_slug=slug, page=page, page_size=page_size)
     return success_response(request=request, data=data, message="District destinations retrieved.")
 
 
 @router.get("/taluks", response_model=APIResponse[list[PublicTalukItem]])
-async def get_public_taluks(
+def get_public_taluks(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
@@ -134,7 +134,7 @@ async def get_public_taluks(
     district_id: str | None = Query(default=None, max_length=60),
     district_slug: str | None = Query(default=None, max_length=80),
 ) -> APIResponse[list[PublicTalukItem]]:
-    _set_public_cache(response, 300)
+    _set_public_cache(response, 86400)
     return success_response(
         request=request,
         data=repo.list_taluks(district_id=district_id, district_slug=district_slug),
@@ -143,7 +143,7 @@ async def get_public_taluks(
 
 
 @router.get("/destinations", response_model=APIResponse[PaginatedData[PublicDestinationSummary]])
-async def get_public_destinations(
+def get_public_destinations(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
@@ -156,7 +156,7 @@ async def get_public_destinations(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicDestinationSummary]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 3600 if not q else 120)
     data = repo.list_destinations(
         q=q,
         district_slug=district,
@@ -170,14 +170,14 @@ async def get_public_destinations(
 
 
 @router.get("/destinations/{slug}", response_model=APIResponse[PublicDestinationDetail])
-async def get_public_destination_detail(
+def get_public_destination_detail(
     slug: str,
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicDestinationDetail]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 3600)
     return success_response(
         request=request,
         data=repo.get_destination_by_slug(slug),
@@ -186,18 +186,18 @@ async def get_public_destination_detail(
 
 
 @router.get("/categories", response_model=APIResponse[list[PublicCategoryItem]])
-async def get_public_categories(
+def get_public_categories(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[list[PublicCategoryItem]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 86400)
     return success_response(request=request, data=repo.list_categories(), message="Categories retrieved.")
 
 
 @router.get("/categories/{slug}", response_model=APIResponse[PublicCategoryDetail])
-async def get_public_category_detail(
+def get_public_category_detail(
     slug: str,
     request: Request,
     response: Response,
@@ -210,7 +210,7 @@ async def get_public_category_detail(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PublicCategoryDetail]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 180)
     data = repo.get_category_by_slug(
         slug,
         q=q,
@@ -224,7 +224,7 @@ async def get_public_category_detail(
 
 
 @router.get("/services", response_model=APIResponse[PaginatedData[PublicServiceSummary]])
-async def get_public_services(
+def get_public_services(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
@@ -240,7 +240,7 @@ async def get_public_services(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicServiceSummary]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 180)
     data = repo.list_services(
         category_slug=category,
         district_slug=district,
@@ -257,14 +257,14 @@ async def get_public_services(
 
 
 @router.get("/services/{slug}", response_model=APIResponse[PublicServiceDetail])
-async def get_public_service_detail(
+def get_public_service_detail(
     slug: str,
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicServiceDetail]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 180)
     return success_response(
         request=request,
         data=repo.get_service_by_slug(slug),
@@ -273,7 +273,7 @@ async def get_public_service_detail(
 
 
 @router.get("/businesses", response_model=APIResponse[PaginatedData[PublicBusinessSummary]])
-async def get_public_businesses(
+def get_public_businesses(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
@@ -285,7 +285,7 @@ async def get_public_businesses(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicBusinessSummary]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 180)
     data = repo.list_businesses(
         q=q,
         district_slug=district,
@@ -298,14 +298,14 @@ async def get_public_businesses(
 
 
 @router.get("/businesses/{slug}", response_model=APIResponse[PublicBusinessDetail])
-async def get_public_business_detail(
+def get_public_business_detail(
     slug: str,
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicBusinessDetail]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 180)
     return success_response(
         request=request,
         data=repo.get_business_by_slug(slug),
@@ -314,7 +314,7 @@ async def get_public_business_detail(
 
 
 @router.get("/businesses/{slug}/services", response_model=APIResponse[PaginatedData[PublicServiceSummary]])
-async def get_public_business_services(
+def get_public_business_services(
     slug: str,
     request: Request,
     response: Response,
@@ -323,15 +323,14 @@ async def get_public_business_services(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicServiceSummary]]:
-    _set_public_cache(response, 60)
-    # Verify business itself is approved and published first
+    _set_public_cache(response, 180)
     repo.get_business_by_slug(slug)
     data = repo.list_services(business_slug=slug, page=page, page_size=page_size)
     return success_response(request=request, data=data, message="Business services retrieved.")
 
 
 @router.get("/culture", response_model=APIResponse[PaginatedData[PublicCultureItem]])
-async def get_public_culture(
+def get_public_culture(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
@@ -343,7 +342,7 @@ async def get_public_culture(
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicCultureItem]]:
-    _set_public_cache(response, 120)
+    _set_public_cache(response, 3600)
     data = repo.list_culture(
         category=category,
         region=region,
@@ -356,14 +355,14 @@ async def get_public_culture(
 
 
 @router.get("/culture/{slug}", response_model=APIResponse[PublicCultureItem])
-async def get_public_culture_detail(
+def get_public_culture_detail(
     slug: str,
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicCultureItem]:
-    _set_public_cache(response, 120)
+    _set_public_cache(response, 3600)
     return success_response(
         request=request,
         data=repo.get_culture_by_slug(slug),
@@ -372,19 +371,19 @@ async def get_public_culture_detail(
 
 
 @router.get("/events", response_model=APIResponse[PaginatedData[PublicEventItem]])
-async def get_public_events(
+def get_public_events(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
     district: str | None = Query(default=None, max_length=80),
     event_type: str | None = Query(default=None, max_length=60),
-    timeframe: str = Query(default="all", pattern="^(all|upcoming|past)$"),
+    timeframe: str = Query(default="all", pattern="^(all|upcoming|past|tba)$"),
     q: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicEventItem]]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 600)
     data = repo.list_events(
         district_slug=district,
         event_type=event_type,
@@ -397,14 +396,14 @@ async def get_public_events(
 
 
 @router.get("/events/{slug}", response_model=APIResponse[PublicEventItem])
-async def get_public_event_detail(
+def get_public_event_detail(
     slug: str,
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicEventItem]:
-    _set_public_cache(response, 60)
+    _set_public_cache(response, 600)
     return success_response(
         request=request,
         data=repo.get_event_by_slug(slug),
@@ -413,8 +412,9 @@ async def get_public_event_detail(
 
 
 @router.get("/search", response_model=APIResponse[PaginatedData[PublicSearchResultItem]])
-async def search_public_content(
+def search_public_content(
     request: Request,
+    response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
     q: str = Query(default="", max_length=100),
@@ -424,16 +424,18 @@ async def search_public_content(
     ),
     district: str | None = Query(default=None, max_length=80),
     category: str | None = Query(default=None, max_length=60),
-    sort: str = Query(default="relevance", pattern="^(relevance|alpha_asc|alpha_desc)$"),
+    sort: str = Query(default="relevance", pattern="^(relevance|alpha_asc|alpha_desc|title)$"),
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
 ) -> APIResponse[PaginatedData[PublicSearchResultItem]]:
+    _set_public_cache(response, 120)
+    normalized_sort = "alpha_asc" if sort == "title" else sort
     data = repo.search_public(
         q=q,
         entity_type=entity_type,
         district_slug=district,
         category_slug=category,
-        sort=sort,
+        sort=normalized_sort,
         page=page,
         page_size=page_size,
     )
@@ -441,13 +443,15 @@ async def search_public_content(
 
 
 @router.get("/search/suggestions", response_model=APIResponse[list[PublicSearchSuggestion]])
-async def get_search_suggestions(
+def get_search_suggestions(
     request: Request,
+    response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
     q: str = Query(default="", max_length=100),
     limit: int = Query(default=8, ge=1, le=15),
 ) -> APIResponse[list[PublicSearchSuggestion]]:
+    _set_public_cache(response, 60)
     return success_response(
         request=request,
         data=repo.search_suggestions(q=q, limit=limit),
@@ -456,14 +460,14 @@ async def get_search_suggestions(
 
 
 @router.get("/map/locations", response_model=APIResponse[list[PublicMapMarker]])
-async def get_public_map_locations(
+def get_public_map_locations(
     request: Request,
     response: Response,
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
     district: str | None = Query(default=None, max_length=80),
 ) -> APIResponse[list[PublicMapMarker]]:
-    _set_public_cache(response, 120)
+    _set_public_cache(response, 300)
     return success_response(
         request=request,
         data=repo.get_map_locations(district_slug=district),
@@ -472,7 +476,7 @@ async def get_public_map_locations(
 
 
 @router.post("/contact", response_model=APIResponse[ContactInquiryResponse])
-async def submit_contact_inquiry(
+def submit_contact_inquiry(
     request: Request,
     payload: ContactInquiryRequest,
     _: None = Depends(contact_rate_limiter.check),

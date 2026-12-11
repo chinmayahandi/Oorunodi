@@ -19,22 +19,43 @@ function isProtectedRoute(pathname: string): boolean {
   );
 }
 
-export async function updateSession(request: NextRequest): Promise<NextResponse> {
-  let response = NextResponse.next({ request });
-  const pathname = request.nextUrl.pathname;
+function hasSupabaseSessionCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+}
 
-  if (!env.supabaseConfigured) {
-    if (isProtectedRoute(pathname)) {
-      const target = pathname.startsWith("/admin") ? "/admin/login" : "/login";
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = target;
-      redirectUrl.searchParams.set("reason", "auth_required");
-      redirectUrl.searchParams.set("next", sanitizeRedirectPath(pathname, "/"));
-      return NextResponse.redirect(redirectUrl);
-    }
+export async function updateSession(request: NextRequest): Promise<NextResponse> {
+  const response = NextResponse.next({ request });
+  const pathname = request.nextUrl.pathname;
+  const protectedRoute = isProtectedRoute(pathname);
+  const hasSessionCookie = hasSupabaseSessionCookie(request);
+
+  // Fast-path public visitors without session cookies (0ms network overhead)
+  if (!protectedRoute && !hasSessionCookie) {
     return response;
   }
 
+  // Fast-path unauthenticated hits on protected routes when no session cookie exists
+  if (protectedRoute && (!env.supabaseConfigured || !hasSessionCookie)) {
+    const target = pathname.startsWith("/admin") ? "/admin/login" : "/login";
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = target;
+    redirectUrl.searchParams.set("reason", "auth_required");
+    redirectUrl.searchParams.set("next", sanitizeRedirectPath(pathname, "/"));
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  if (!env.supabaseConfigured) {
+    return response;
+  }
+
+  // Only perform remote Supabase session verification on protected routes (never block public pages)
+  if (!protectedRoute) {
+    return response;
+  }
+
+  let nextResponse = response;
   const supabase = createServerClient(env.supabaseUrl, env.supabasePublishableKey, {
     cookies: {
       getAll() {
@@ -42,9 +63,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       },
       setAll(cookiesToSet: CookieToSet[]) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        nextResponse = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
+          nextResponse.cookies.set(name, value, options)
         );
       },
     },
@@ -54,7 +75,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && isProtectedRoute(pathname)) {
+  if (!user) {
     const loginPath = pathname.startsWith("/admin") ? "/admin/login" : "/login";
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = loginPath;
@@ -62,5 +83,5 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return NextResponse.redirect(redirectUrl);
   }
 
-  return response;
+  return nextResponse;
 }

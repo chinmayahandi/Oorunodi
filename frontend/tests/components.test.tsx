@@ -35,6 +35,7 @@ import {
   PublicDistrictCard,
   PublicEventCard,
 } from "@/components/public/TourismCards";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { resolvePrimaryRole } from "@/lib/auth-validation";
 import { ApiClient, ApiClientError } from "@/services/api-client";
 
@@ -69,7 +70,6 @@ describe("OoruNodi Navigation & Layout Components", () => {
     expect(screen.getByText("Local Businesses")).toBeInTheDocument();
     expect(screen.getByText("Culture & Heritage")).toBeInTheDocument();
     expect(screen.getByText("Events")).toBeInTheDocument();
-    expect(screen.getByText("List Your Business")).toBeInTheDocument();
     expect(screen.getByText("Sign In")).toBeInTheDocument();
     expect(screen.getByText("Sign Up")).toBeInTheDocument();
     expect(screen.queryByLabelText(/switch language/i)).not.toBeInTheDocument();
@@ -407,5 +407,25 @@ describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
       "href",
       "/culture?q=Dasara&region=Old+Mysuru&district=mysuru&page=1"
     );
+  });
+
+  it("injects f_auto,q_auto transforms for Cloudinary public images without double-transforming", () => {
+    const raw =
+      "https://res.cloudinary.com/dbq1w6izr/image/upload/v1797008146/oorunodi/public/homepage/karnataka-western-ghats-hero.jpg";
+    const opt = optimizeCloudinaryUrl(raw, 1200);
+    expect(opt).toBe(
+      "https://res.cloudinary.com/dbq1w6izr/image/upload/f_auto,q_auto,w_1200,c_limit/v1797008146/oorunodi/public/homepage/karnataka-western-ghats-hero.jpg"
+    );
+    expect(optimizeCloudinaryUrl(opt, 640)).toBe(opt);
+    expect(optimizeCloudinaryUrl("https://example.com/photo.jpg", 640)).toBe(
+      "https://example.com/photo.jpg"
+    );
+  });
+
+  it("prevents brand container shrinking in Navbar to stop OoruNodi/Home overlaps", () => {
+    renderWithProviders(<Navbar />);
+    const brandLink = screen.getByRole("link", { name: /^OoruNodi —/i });
+    expect(brandLink.className).toContain("shrink-0");
+    expect(brandLink.className).toContain("whitespace-nowrap");
   });
 });

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -14,6 +15,7 @@ import {
 
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
+import { CardGridSkeleton } from "@/components/common/LoadingScreen";
 import { SectionHeading } from "@/components/common/SectionHeading";
 import { HomeHeroSection } from "@/components/public/HomeHeroSection";
 import {
@@ -42,7 +44,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const dynamic = "force-dynamic";
+export const revalidate = 600;
 
 const BENEFITS_OF_OORUNODI = [
   {
@@ -83,11 +85,13 @@ const BENEFITS_OF_OORUNODI = [
   },
 ] as const;
 
-export default async function HomePage() {
-  const [homeData, allDistrictsPage] = await Promise.all([
-    getPublicHome(),
-    getPublicDistricts({ page: 1, page_size: 35, sort: "alpha_asc" }),
-  ]);
+async function HeroWithDistricts() {
+  const allDistrictsPage = await getPublicDistricts({ page: 1, page_size: 35, sort: "alpha_asc" });
+  return <HomeHeroSection districts={allDistrictsPage?.items ?? []} />;
+}
+
+async function HomeSecondarySections() {
+  const homeData = await getPublicHome();
 
   const categories: PublicCategoryItem[] =
     homeData?.categories && homeData.categories.length > 0
@@ -108,30 +112,9 @@ export default async function HomePage() {
   const featuredBusinesses = homeData?.featured_businesses ?? [];
   const featuredCulture = homeData?.featured_culture ?? [];
   const featuredEvents = homeData?.featured_events ?? [];
-  const allDistricts = allDistrictsPage?.items ?? featuredDistricts;
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: BRANDING.name,
-    url: env.appUrl,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: `${env.appUrl}/search?q={search_term_string}`,
-      "query-input": "required name=search_term_string",
-    },
-  };
 
   return (
-    <div className="space-y-16 pb-20 sm:space-y-20">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-
-      {/* Sections 1 & 2: Hero + Destination & Service Search */}
-      <HomeHeroSection districts={allDistricts} />
-
+    <>
       {/* Section 3: Explore Local Experiences */}
       <section aria-labelledby="home-categories-heading">
         <Container className="space-y-8">
@@ -326,6 +309,45 @@ export default async function HomePage() {
           )}
         </Container>
       </section>
+    </>
+  );
+}
+
+export default function HomePage() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: BRANDING.name,
+    url: env.appUrl,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${env.appUrl}/search?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+
+  return (
+    <div className="space-y-16 pb-20 sm:space-y-20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      {/* Sections 1 & 2: Hero + Search stream immediately */}
+      <Suspense fallback={<HomeHeroSection districts={[]} />}>
+        <HeroWithDistricts />
+      </Suspense>
+
+      {/* Secondary Sections stream in parallel without blocking initial hero paint */}
+      <Suspense
+        fallback={
+          <Container className="space-y-6">
+            <CardGridSkeleton count={6} />
+          </Container>
+        }
+      >
+        <HomeSecondarySections />
+      </Suspense>
 
       {/* Section 9: Benefits of OoruNodi */}
       <section aria-labelledby="home-why-heading">

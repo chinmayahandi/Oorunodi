@@ -15,12 +15,13 @@ import {
 } from "@/components/public/TourismCards";
 import { TourismMapWrapper } from "@/components/public/TourismMapWrapper";
 import { Badge } from "@/components/ui/badge";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPublicDistrictDetail } from "@/services/public.service";
 import type { PublicMapMarker } from "@/types/public";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export async function generateMetadata({
   params,
@@ -136,10 +137,14 @@ export default async function DistrictDetailPage({
               <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-border bg-deep-green ooru-card-elevated">
                 {district.cover_image_url ? (
                   <Image
-                    src={district.cover_image_url}
+                    src={
+                      optimizeCloudinaryUrl(district.cover_image_url, 1200) ??
+                      district.cover_image_url
+                    }
                     alt={`${district.name} district, Karnataka`}
                     fill
                     priority
+                    fetchPriority="high"
                     sizes="(max-width: 1024px) 100vw, 42vw"
                     className="object-cover"
                   />

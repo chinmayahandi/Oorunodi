@@ -398,3 +398,25 @@ def test_category_counts_map_markers_culture_events_and_contact(public_client) -
     )
     assert bot_contact.status_code == 200
     assert len(fake_db.inquiries) == 1
+
+
+def test_public_cache_headers_and_private_route_isolation(public_client) -> None:
+    client, _ = public_client
+
+    home_res = client.get("/api/v1/public/home")
+    assert home_res.status_code == 200
+    assert "public" in home_res.headers.get("cache-control", "").lower()
+    assert "X-Response-Time-Ms" in home_res.headers
+
+    cats_res = client.get("/api/v1/public/categories")
+    assert cats_res.status_code == 200
+    assert "s-maxage=86400" in cats_res.headers.get("cache-control", "")
+
+    # Unauthenticated private/admin endpoints must never return cached public data
+    priv_res = client.get("/api/v1/auth/me")
+    assert priv_res.status_code == 401
+    assert "s-maxage" not in priv_res.headers.get("cache-control", "")
+
+    cache_inv = client.post("/api/v1/admin/cache/invalidate")
+    assert cache_inv.status_code == 401
+
