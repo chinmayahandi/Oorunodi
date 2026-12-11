@@ -22,7 +22,7 @@ OoruNodi connects travelers across Karnataka with verified local stays, tourist 
 ## Technology Stack
 
 - **Frontend:** Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Radix UI primitives, Lucide React, Leaflet (OpenStreetMap), `@supabase/ssr`, `@supabase/supabase-js`, Vitest, React Testing Library
-- **Backend:** FastAPI, Uvicorn, Pydantic v2, Pydantic Settings, `supabase`, `cloudinary`, `pyjwt[crypto]`, `email-validator`, `python-multipart`, Pytest, HTTPX
+- **Backend:** FastAPI, Uvicorn, Pydantic v2, Pydantic Settings, `supabase`, `cloudinary`, `resend`, `pyjwt[crypto]`, `email-validator`, `python-multipart`, Pytest, HTTPX
 - **Database & Storage:** Supabase PostgreSQL (RLS + SQL migrations) and Cloudinary (public optimized media + private `authenticated` business verification documents)
 
 ---
@@ -81,9 +81,14 @@ CLOUDINARY_ROOT_FOLDER=oorunodi
 MAX_PROFILE_IMAGE_SIZE_MB=5
 MAX_SERVICE_IMAGE_SIZE_MB=10
 MAX_DOCUMENT_SIZE_MB=10
+# Transactional Email (Resend - Server-side only; see docs/RESEND_EMAIL_INTEGRATION.md)
+RESEND_API_KEY=
+RESEND_SENDING_DOMAIN=mail.oorunodi.online
+EMAIL_ENABLED=true
+APP_PUBLIC_URL=http://localhost:3000
 ```
 
-Never place `SUPABASE_SERVICE_ROLE_KEY` or `CLOUDINARY_API_SECRET` in `frontend/.env.local` or browser code.
+Never place `SUPABASE_SERVICE_ROLE_KEY`, `CLOUDINARY_API_SECRET`, or `RESEND_API_KEY` in `frontend/.env.local` or browser code.
 
 ---
 
@@ -106,8 +111,9 @@ copy .env.example .env.local
 pnpm run dev
 ```
 
-### 3. Supabase Migrations, Phase 3 Content Seed & Admin Provisioning
-- Apply ordered SQL migrations in `supabase/migrations/` (including `202612110010_phase3_public_tourism_content.sql`) followed by `supabase/seed.sql` and `supabase/seed_phase3_karnataka.sql` in the Supabase SQL Editor.
+### 3. Supabase Migrations, Phase 3 Content Seed, Email Setup & Admin Provisioning
+- Apply ordered SQL migrations in `supabase/migrations/` (including `202612110010_phase3_public_tourism_content.sql`, `202612110011_phase3_performance_indexes.sql`, and `202612110012_email_tracking_and_outbox.sql`) followed by `supabase/seed.sql` and `supabase/seed_phase3_karnataka.sql` in the Supabase SQL Editor.
+- See [docs/RESEND_EMAIL_INTEGRATION.md](docs/RESEND_EMAIL_INTEGRATION.md) for Resend `mail.oorunodi.online` DNS verification, Supabase Custom SMTP setup, and local email testing without deployment.
 - See [docs/phase-2-architecture.md](docs/phase-2-architecture.md) for RLS verification and one-time server-side administrator provisioning (`backend/scripts/provision_admin.py`).
 
 ---
@@ -127,10 +133,13 @@ pnpm run dev
 | `GET` | `/api/v1/public/search`, `/search/suggestions`, `/map/locations` | Public | Bilingual public search, autocomplete & Leaflet map coordinates |
 | `POST` | `/api/v1/public/contact` | Public (Rate-limited) | Server-persisted public inquiry submission |
 | `GET` | `/api/v1/auth/me`, `/api/v1/auth/session` | Authenticated | Verified user identity, DB roles & AAL |
+| `POST` | `/api/v1/auth/welcome` | Authenticated | Idempotent one-time post-verification welcome email |
 | `GET`, `PATCH` | `/api/v1/users/me` | Authenticated | Read/update safe profile & language fields |
 | `GET`, `PATCH` | `/api/v1/tourists/me` | Tourist | Read/update tourist profile metadata |
 | `GET` | `/api/v1/businesses/me`, `/onboarding-status` | Business Owner | Owned businesses & onboarding status |
 | `GET` | `/api/v1/admin/me`, `/access-check` | Admin + MFA (`aal2`) | Verified admin identity & audit-logged check |
+| `GET`, `POST` | `/api/v1/admin/email/status`, `/email/test`, `/email/process-pending` | Admin + MFA (`aal2`) | Resend domain status, controlled test send & outbox recovery |
+| `POST` | `/api/v1/webhooks/resend` | Svix Signed Webhook | Idempotent Resend delivery status webhook receiver |
 | `POST` | `/api/v1/storage/upload` | Role/Ownership checked | Upload image or private `authenticated` document |
 | `GET` | `/api/v1/storage/assets/{asset_id}` | Owner or Admin MFA | Retrieve asset metadata |
 | `POST` | `/api/v1/storage/assets/{asset_id}/access-url` | Owner or Admin MFA | Issue short-lived signed URL for private doc |

@@ -56,6 +56,8 @@ REQUIRED_TABLES = [
     "support_tickets",
     "support_messages",
     "audit_logs",
+    "email_events",
+    "email_delivery_logs",
 ]
 
 
@@ -67,14 +69,13 @@ def _read_all_migrations() -> str:
 
 def test_all_required_tables_created_and_rls_enabled() -> None:
     sql = _read_all_migrations()
-    rls_sql = (MIGRATIONS_DIR / "202612110008_row_level_security.sql").read_text(encoding="utf-8")
 
     for table in REQUIRED_TABLES:
         assert re.search(
             rf"CREATE TABLE IF NOT EXISTS public\.{table}\b", sql
         ), f"Missing table definition: public.{table}"
         assert re.search(
-            rf"ALTER TABLE public\.{table} ENABLE ROW LEVEL SECURITY;", rls_sql
+            rf"ALTER TABLE public\.{table} ENABLE ROW LEVEL SECURITY;", sql
         ), f"Missing RLS enablement for: public.{table}"
 
 
@@ -83,7 +84,13 @@ def test_no_floating_point_money_and_restricted_deletes() -> None:
     assert not re.search(r"\b(FLOAT|REAL|DOUBLE PRECISION)\b", sql, re.IGNORECASE)
 
     # Critical tables must use ON DELETE RESTRICT, never ON DELETE CASCADE
-    for critical_fk_target in ("bookings(id)", "payments(id)", "businesses(id)", "profiles(id)"):
+    for critical_fk_target in (
+        "bookings(id)",
+        "payments(id)",
+        "businesses(id)",
+        "profiles(id)",
+        "email_events(id)",
+    ):
         for match in re.finditer(
             rf"REFERENCES public\.{re.escape(critical_fk_target)}\s+ON DELETE\s+(\w+)",
             sql,

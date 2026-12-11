@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 import logging
+import threading
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
@@ -41,6 +42,22 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "Phase 2 external integrations not fully configured. Unset variables: %s",
             ", ".join(missing_vars),
         )
+    if (
+        app_settings.APP_ENV != "test"
+        and app_settings.supabase_configured
+        and app_settings.resend_configured
+    ):
+        def _recover_outbox() -> None:
+            try:
+                from app.services.email_service import EmailService
+
+                recovered = EmailService(settings=app_settings).process_pending_jobs(limit=25)
+                if recovered:
+                    logger.info("Recovered %d pending email outbox job(s) on startup.", recovered)
+            except Exception as exc:
+                logger.warning("Startup email outbox recovery skipped (%s)", type(exc).__name__)
+
+        threading.Thread(target=_recover_outbox, name="email-outbox-recovery", daemon=True).start()
     yield
     logger.info("Shutting down %s", app_settings.APP_NAME)
 

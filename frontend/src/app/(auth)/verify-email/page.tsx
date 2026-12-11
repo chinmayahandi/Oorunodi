@@ -41,14 +41,14 @@ function VerifyEmailContent() {
       setSent(true);
       toast({
         title: "Verification email requested",
-        description: "Check your inbox (or local Supabase Inbucket/SMTP logs) for the link.",
+        description: "Check your inbox or spam folder for the verification link.",
         variant: "success",
       });
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Could not resend verification email. Confirm Supabase SMTP settings."
+          : "Could not resend verification email. Please try again shortly."
       );
     } finally {
       setSending(false);

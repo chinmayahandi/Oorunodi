@@ -42,6 +42,8 @@ function LoginFormContent() {
   const [submitting, setSubmitting] = useState(false);
 
   const reason = searchParams.get("reason");
+  const verifiedNotice = searchParams.get("verified") === "1";
+  const emailChangedNotice = searchParams.get("email_changed") === "1";
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
 
   // Route already-authenticated sessions using database-verified role precedence
@@ -164,6 +166,18 @@ function LoginFormContent() {
       subtitle="Access your tourist or business owner portal using your registered email and password."
     >
       <div className="space-y-4">
+        {verifiedNotice && (
+          <div className="rounded-xl border border-forest/30 bg-forest/8 p-3 text-xs font-medium text-ink">
+            Your email address has been verified. Sign in below to continue to your dashboard.
+          </div>
+        )}
+
+        {emailChangedNotice && (
+          <div className="rounded-xl border border-forest/30 bg-forest/8 p-3 text-xs font-medium text-ink">
+            Email update confirmed. Sign in with your verified email address.
+          </div>
+        )}
+
         {reason === "auth_required" && (
           <div className="rounded-xl border border-coastal/30 bg-coastal/8 p-3 text-xs text-ink">
             Please sign in with an authorized account to access that portal.

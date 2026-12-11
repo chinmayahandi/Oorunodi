@@ -1,14 +1,41 @@
 """Authentication session and current identity endpoints."""
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 
+from app.core.config import get_settings
 from app.core.permissions import AuthenticatedUser, get_current_user
 from app.core.rate_limit import auth_rate_limiter
 from app.schemas.response import APIResponse
 from app.schemas.user import AuthSessionSummary, UserProfileResponse
+from app.services.email_service import EmailService
 from app.utils.response import success_response
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def get_email_service() -> EmailService:
+    """Dependency provider for transactional email service."""
+    return EmailService()
+
+
+def _dispatch_welcome_background(
+    *,
+    service: EmailService,
+    user_id: str,
+    recipient_email: str,
+    full_name: str,
+    role: str,
+) -> None:
+    try:
+        service.send_welcome_email_for_user(
+            user_id=user_id,
+            recipient_email=recipient_email,
+            full_name=full_name,
+            role=role,
+        )
+    except Exception:
+        # Failure of optional welcome email must never interrupt user login
+        pass
 
 
 def _to_profile_response(user: AuthenticatedUser) -> UserProfileResponse:
@@ -68,4 +95,55 @@ async def get_auth_session(
         request=request,
         data=summary,
         message="Session is active and verified.",
+    )
+
+
+@router.post(
+    "/welcome",
+    response_model=APIResponse[dict[str, str]],
+    summary="Trigger Idempotent Post-Verification Welcome Email",
+)
+async def send_post_verification_welcome(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(auth_rate_limiter.check),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    email_service: EmailService = Depends(get_email_service),
+) -> APIResponse[dict[str, str]]:
+    """Send welcome email strictly after email verification with duplicate prevention."""
+    if current_user.account_status != "active":
+        return success_response(
+            request=request,
+            data={"status": "skipped_unverified"},
+            message="Welcome email waits until email verification is complete.",
+        )
+
+    if "admin" in current_user.roles:
+        return success_response(
+            request=request,
+            data={"status": "skipped_admin"},
+            message="Administrator accounts do not receive public welcome emails.",
+        )
+
+    settings = get_settings()
+    if not settings.resend_configured:
+        return success_response(
+            request=request,
+            data={"status": "skipped_not_configured"},
+            message="Transactional email is currently unconfigured.",
+        )
+
+    role = "business_owner" if "business_owner" in current_user.roles else "tourist"
+    background_tasks.add_task(
+        _dispatch_welcome_background,
+        service=email_service,
+        user_id=current_user.user_id,
+        recipient_email=current_user.email,
+        full_name=current_user.full_name,
+        role=role,
+    )
+    return success_response(
+        request=request,
+        data={"status": "queued", "idempotency_key": f"welcome:{current_user.user_id}"},
+        message="Welcome email processing scheduled.",
     )

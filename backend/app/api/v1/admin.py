@@ -4,10 +4,14 @@ from fastapi import APIRouter, Depends, Request
 
 from app.core.permissions import AuthenticatedUser, require_admin_with_mfa
 from app.core.rate_limit import admin_rate_limiter
+from app.integrations.resend_client import ResendClient
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.public_repository import invalidate_public_cache
 from app.schemas.admin import AdminAccessSummary
+from app.schemas.email import AdminTestEmailRequest, EmailSendResult, ResendDomainSummary
 from app.schemas.response import APIResponse
+from app.services.email_service import EmailService
+from app.services.email_templates import render_notification_email, render_welcome_email
 from app.utils.response import success_response
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
@@ -16,6 +20,16 @@ router = APIRouter(prefix="/admin", tags=["Administration"])
 def get_audit_repository() -> AuditRepository:
     """Dependency provider for security audit logging."""
     return AuditRepository()
+
+
+def get_email_service() -> EmailService:
+    """Dependency provider for transactional email service."""
+    return EmailService()
+
+
+def get_resend_client() -> ResendClient:
+    """Dependency provider for Resend domain diagnostics."""
+    return ResendClient()
 
 
 def _build_admin_summary(user: AuthenticatedUser) -> AdminAccessSummary:
@@ -102,4 +116,123 @@ async def clear_public_tourism_caches(
         request=request,
         data={"status": "invalidated"},
         message="Public lookup caches invalidated.",
+    )
+
+
+@router.get(
+    "/email/status",
+    response_model=APIResponse[ResendDomainSummary],
+    summary="Inspect Resend Sending Domain & Sender Identities",
+)
+async def get_admin_email_status(
+    request: Request,
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    resend_client: ResendClient = Depends(get_resend_client),
+) -> APIResponse[ResendDomainSummary]:
+    """Check Resend sending domain verification without exposing API credentials."""
+    summary = resend_client.check_domain_status()
+    return success_response(
+        request=request,
+        data=summary,
+        message="Resend domain and sender status retrieved.",
+    )
+
+
+@router.post(
+    "/email/test",
+    response_model=APIResponse[EmailSendResult],
+    summary="Send Single Authorized Admin Test Email",
+)
+async def send_admin_test_email(
+    request: Request,
+    payload: AdminTestEmailRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    email_service: EmailService = Depends(get_email_service),
+    audit_repo: AuditRepository = Depends(get_audit_repository),
+) -> APIResponse[EmailSendResult]:
+    """Send one authorized test email through Resend (never a public bulk endpoint)."""
+    if payload.template == "welcome_tourist":
+        rendered = render_welcome_email(
+            settings=email_service._settings,
+            recipient_name=payload.recipient_name,
+            role="tourist",
+        )
+        category = "welcome"
+    elif payload.template == "welcome_business":
+        rendered = render_welcome_email(
+            settings=email_service._settings,
+            recipient_name=payload.recipient_name,
+            role="business_owner",
+        )
+        category = "welcome"
+    else:
+        rendered = render_notification_email(
+            settings=email_service._settings,
+            subject="OoruNodi Email Delivery Verification",
+            category_badge="Verification Test",
+            heading="OoruNodi transactional email configuration active",
+            recipient_name=payload.recipient_name,
+            lead_message=(
+                "This authorized test message confirms that OoruNodi's Resend transactional "
+                "email service and HTML template layout are working properly."
+            ),
+            details={
+                "Sending Domain": email_service._settings.RESEND_SENDING_DOMAIN,
+                "Requested By": current_admin.email,
+            },
+            cta_label="Visit OoruNodi",
+            cta_url=email_service._settings.APP_PUBLIC_URL,
+            security_note="Sent via MFA-verified administrator test control.",
+        )
+        category = "notifications"
+
+    request_id = getattr(request.state, "request_id", None) or "manual"
+    result = email_service.send_email(
+        category=category,
+        template_identifier=f"admin_test_{payload.template}",
+        recipient_email=str(payload.recipient_email),
+        subject=rendered.subject,
+        html_body=rendered.html,
+        text_body=rendered.text,
+        user_id=current_admin.user_id,
+        idempotency_key=f"admin-test:{request_id}",
+        template_context={"recipient_name": payload.recipient_name, "template": payload.template},
+    )
+
+    audit_repo.record_event(
+        actor_user_id=current_admin.user_id,
+        actor_role="admin",
+        event_type="admin_test_email_sent",
+        resource_type="email_events",
+        resource_id=result.event_id,
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=request.client.host if request.client else None,
+        metadata={"delivery_status": result.status, "template": payload.template},
+    )
+    return success_response(
+        request=request,
+        data=result,
+        message=f"Test email request processed (status={result.status}).",
+    )
+
+
+@router.post(
+    "/email/process-pending",
+    response_model=APIResponse[dict[str, int]],
+    summary="Process Pending Email Outbox Jobs",
+)
+async def process_pending_email_outbox(
+    request: Request,
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    email_service: EmailService = Depends(get_email_service),
+) -> APIResponse[dict[str, int]]:
+    """Recover and retry due pending email jobs from the persistent outbox."""
+    processed = email_service.process_pending_jobs(limit=25)
+    return success_response(
+        request=request,
+        data={"processed_count": processed},
+        message="Pending email outbox processed.",
     )

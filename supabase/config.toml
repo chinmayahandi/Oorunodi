@@ -33,6 +33,22 @@ double_confirm_changes = true
 enable_confirmations = true
 secure_password_change = true
 
+[auth.email.template.confirmation]
+subject = "Verify your email address | OoruNodi"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your OoruNodi password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your email address change | OoruNodi"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.invite]
+subject = "Your OoruNodi administrator invitation"
+content_path = "./supabase/templates/invitation.html"
+
 [auth.mfa]
 max_enrolled_factors = 10
 

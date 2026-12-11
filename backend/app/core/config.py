@@ -3,7 +3,16 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, computed_field, field_validator
+from pydantic import (
+    AliasChoices,
+    AnyHttpUrl,
+    EmailStr,
+    Field,
+    SecretStr,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,7 +56,27 @@ class Settings(BaseSettings):
     MAX_SERVICE_IMAGE_SIZE_MB: int = Field(default=10, ge=1, le=50)
     MAX_DOCUMENT_SIZE_MB: int = Field(default=10, ge=1, le=25)
 
-    # Future Phase Integration Placeholders (unused in Phase 2)
+    # Transactional Email Configuration (Resend — strictly server-side)
+    RESEND_API_KEY: SecretStr | None = None
+    RESEND_WEBHOOK_SECRET: SecretStr | None = None
+    RESEND_FROM_NAME: str = Field(default="OoruNodi", min_length=1, max_length=80)
+    RESEND_SENDING_DOMAIN: str = Field(default="mail.oorunodi.online", min_length=3, max_length=255)
+    EMAIL_FROM_AUTH: EmailStr = "auth@mail.oorunodi.online"
+    EMAIL_FROM_WELCOME: EmailStr = "welcome@mail.oorunodi.online"
+    EMAIL_FROM_BUSINESS: EmailStr = "business@mail.oorunodi.online"
+    EMAIL_FROM_BOOKINGS: EmailStr = "bookings@mail.oorunodi.online"
+    EMAIL_FROM_PAYMENTS: EmailStr = "payments@mail.oorunodi.online"
+    EMAIL_FROM_NOTIFICATIONS: EmailStr = "notifications@mail.oorunodi.online"
+    EMAIL_FROM_SECURITY: EmailStr = "security@mail.oorunodi.online"
+    EMAIL_ENABLED: bool = True
+    EMAIL_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
+    EMAIL_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    APP_PUBLIC_URL: str = Field(default="http://localhost:3000")
+    PRODUCTION_APP_URL: str = Field(default="https://oorunodi.online")
+    EMAIL_BRAND_LOGO_URL: AnyHttpUrl | None = None
+    EMAIL_REPLY_TO: EmailStr | None = None
+
+    # Future Phase Integration Placeholders (unused in Phase 2/3)
     RAZORPAY_KEY_ID: SecretStr | None = None
     RAZORPAY_KEY_SECRET: SecretStr | None = None
     GEMINI_API_KEY: SecretStr | None = None
@@ -60,6 +89,10 @@ class Settings(BaseSettings):
         "CLOUDINARY_CLOUD_NAME",
         "CLOUDINARY_API_KEY",
         "CLOUDINARY_API_SECRET",
+        "RESEND_API_KEY",
+        "RESEND_WEBHOOK_SECRET",
+        "EMAIL_BRAND_LOGO_URL",
+        "EMAIL_REPLY_TO",
         "RAZORPAY_KEY_ID",
         "RAZORPAY_KEY_SECRET",
         "GEMINI_API_KEY",
@@ -71,6 +104,54 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("RESEND_FROM_NAME")
+    @classmethod
+    def sanitize_from_name(cls, value: str) -> str:
+        """Prevent email header injection in configured display name."""
+        if "\r" in value or "\n" in value:
+            raise ValueError("RESEND_FROM_NAME must not contain line breaks.")
+        return value.strip() or "OoruNodi"
+
+    @field_validator("RESEND_SENDING_DOMAIN")
+    @classmethod
+    def normalize_sending_domain(cls, value: str) -> str:
+        """Normalize sending domain and reject invalid whitespace."""
+        cleaned = value.strip().lower().lstrip("@")
+        if not cleaned or " " in cleaned or "." not in cleaned or "\r" in cleaned or "\n" in cleaned:
+            raise ValueError("RESEND_SENDING_DOMAIN must be a valid domain name.")
+        return cleaned
+
+    @field_validator("EMAIL_BRAND_LOGO_URL")
+    @classmethod
+    def validate_email_logo_url(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        """Reject localhost or non-HTTPS URLs inside email templates."""
+        if value is None:
+            return None
+        raw = str(value).lower()
+        if not raw.startswith("https://") or "localhost" in raw or "127.0.0.1" in raw:
+            raise ValueError("EMAIL_BRAND_LOGO_URL must be a public HTTPS URL (never localhost).")
+        return value
+
+    @model_validator(mode="after")
+    def validate_sender_domains(self) -> "Settings":
+        """Ensure all configured sender identities belong to the verified sending domain."""
+        expected_suffix = f"@{self.RESEND_SENDING_DOMAIN}"
+        sender_fields = (
+            ("EMAIL_FROM_AUTH", str(self.EMAIL_FROM_AUTH)),
+            ("EMAIL_FROM_WELCOME", str(self.EMAIL_FROM_WELCOME)),
+            ("EMAIL_FROM_BUSINESS", str(self.EMAIL_FROM_BUSINESS)),
+            ("EMAIL_FROM_BOOKINGS", str(self.EMAIL_FROM_BOOKINGS)),
+            ("EMAIL_FROM_PAYMENTS", str(self.EMAIL_FROM_PAYMENTS)),
+            ("EMAIL_FROM_NOTIFICATIONS", str(self.EMAIL_FROM_NOTIFICATIONS)),
+            ("EMAIL_FROM_SECURITY", str(self.EMAIL_FROM_SECURITY)),
+        )
+        for field_name, address in sender_fields:
+            if not address.lower().endswith(expected_suffix):
+                raise ValueError(
+                    f"{field_name} ({address}) must belong to RESEND_SENDING_DOMAIN ({self.RESEND_SENDING_DOMAIN})."
+                )
+        return self
 
     @field_validator("API_V1_PREFIX")
     @classmethod
@@ -134,11 +215,18 @@ class Settings(BaseSettings):
 
     @computed_field
     @property
+    def resend_configured(self) -> bool:
+        """Return True when Resend transactional email is enabled with an API key."""
+        return bool(self.EMAIL_ENABLED and self.RESEND_API_KEY)
+
+    @computed_field
+    @property
     def integration_readiness(self) -> dict[str, bool]:
         """Report whether integration credentials are configured (never leaks values)."""
         return {
             "supabase": self.supabase_configured,
             "cloudinary": self.cloudinary_configured,
+            "resend": self.resend_configured,
             "razorpay": bool(self.RAZORPAY_KEY_ID and self.RAZORPAY_KEY_SECRET),
             "gemini": bool(self.GEMINI_API_KEY),
         }

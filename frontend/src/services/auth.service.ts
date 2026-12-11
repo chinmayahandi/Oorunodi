@@ -295,3 +295,11 @@ export function fetchBusinessOnboardingStatus(
 export function checkAdminAccess(accessToken: string): Promise<ApiResponse<AdminAccessSummary>> {
   return apiClient.get<AdminAccessSummary>("/admin/access-check", { accessToken });
 }
+
+export async function triggerWelcomeEmail(accessToken: string): Promise<void> {
+  try {
+    await apiClient.post<{ status: string }>("/auth/welcome", undefined, { accessToken });
+  } catch {
+    // Non-blocking: optional welcome delivery never interrupts user sign-in
+  }
+}

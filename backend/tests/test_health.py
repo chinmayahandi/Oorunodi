@@ -31,6 +31,7 @@ def test_v1_health_endpoint(client: TestClient) -> None:
     assert payload["data"]["integrations_configured"] == {
         "supabase": False,
         "cloudinary": False,
+        "resend": False,
         "razorpay": False,
         "gemini": False,
     }
