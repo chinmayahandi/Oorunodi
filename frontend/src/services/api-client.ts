@@ -30,13 +30,14 @@ export class ApiClientError extends Error {
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  accessToken?: string;
   headers?: Record<string, string>;
   timeoutMs?: number;
   retries?: number;
   signal?: AbortSignal;
 }
 
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 10000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,6 +64,7 @@ export class ApiClient {
     const {
       method = "GET",
       body,
+      accessToken,
       headers = {},
       timeoutMs = DEFAULT_TIMEOUT_MS,
       retries = 0,
@@ -71,6 +73,7 @@ export class ApiClient {
 
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = `${this.baseUrl}${normalizedPath}`;
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
     let lastError: ApiClientError | null = null;
 
@@ -84,14 +87,26 @@ export class ApiClient {
       try {
         devLogger.info(`API ${method} ${normalizedPath}`, { attempt: attempt + 1 });
 
+        const reqHeaders: Record<string, string> = {
+          Accept: "application/json",
+          ...headers,
+        };
+        if (accessToken) {
+          reqHeaders.Authorization = `Bearer ${accessToken}`;
+        }
+        if (body !== undefined && !isFormData) {
+          reqHeaders["Content-Type"] = "application/json";
+        }
+
         const response = await fetch(url, {
           method,
-          headers: {
-            Accept: "application/json",
-            ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-            ...headers,
-          },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
+          headers: reqHeaders,
+          body:
+            body === undefined
+              ? undefined
+              : isFormData
+                ? (body as FormData)
+                : JSON.stringify(body),
           signal: controller.signal,
           cache: "no-store",
         });
@@ -172,6 +187,22 @@ export class ApiClient {
 
   get<T>(path: string, options?: Omit<RequestOptions, "method" | "body">): Promise<ApiResponse<T>> {
     return this.request<T>(path, { ...options, method: "GET" });
+  }
+
+  post<T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<RequestOptions, "method" | "body">
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(path, { ...options, method: "POST", body });
+  }
+
+  patch<T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<RequestOptions, "method" | "body">
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(path, { ...options, method: "PATCH", body });
   }
 }
 

@@ -1,4 +1,4 @@
-name: OoruNodi Phase 1 CI
+name: OoruNodi CI
 
 on:
   push:
@@ -7,6 +7,28 @@ on:
     branches: [main, master]
 
 jobs:
+  migrations:
+    name: SQL Migration & RLS Policy Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend test runner
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate SQL migrations and RLS rules
+        working-directory: backend
+        run: pytest tests/test_migrations.py
+
   frontend:
     name: Frontend Lint, Typecheck, Test & Build
     runs-on: ubuntu-latest
@@ -38,7 +60,7 @@ jobs:
       - name: Run TypeScript typecheck
         run: pnpm run typecheck
 
-      - name: Run frontend component tests
+      - name: Run frontend component & auth tests
         run: pnpm run test
 
       - name: Build production Next.js bundle
@@ -49,7 +71,7 @@ jobs:
         run: pnpm run build
 
   backend:
-    name: Backend FastAPI Tests
+    name: Backend FastAPI & Security Tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -70,5 +92,5 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run pytest suite
+      - name: Run full pytest suite
         run: pytest

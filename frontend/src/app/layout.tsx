@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { env } from "@/config/env";
 import { BRANDING } from "@/constants/branding";
+import { AuthProvider } from "@/hooks/use-auth";
 import { LocaleProvider } from "@/hooks/use-locale";
 import { ToastProvider } from "@/hooks/use-toast";
 
@@ -72,12 +73,14 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-cream text-ink antialiased">
         <LocaleProvider>
-          <ToastProvider>
-            <TooltipProvider delayDuration={200}>
-              {children}
-              <Toaster />
-            </TooltipProvider>
-          </ToastProvider>
+          <AuthProvider>
+            <ToastProvider>
+              <TooltipProvider delayDuration={200}>
+                {children}
+                <Toaster />
+              </TooltipProvider>
+            </ToastProvider>
+          </AuthProvider>
         </LocaleProvider>
       </body>
     </html>

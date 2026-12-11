@@ -1,0 +1,130 @@
+"""Static structural & security validation tests for Supabase SQL migrations and seed."""
+
+from pathlib import Path
+import re
+
+SUPABASE_DIR = Path(__file__).resolve().parents[2] / "supabase"
+MIGRATIONS_DIR = SUPABASE_DIR / "migrations"
+
+REQUIRED_TABLES = [
+    "profiles",
+    "user_roles",
+    "tourist_profiles",
+    "user_preferences",
+    "supported_languages",
+    "platform_feature_flags",
+    "platform_settings",
+    "states",
+    "districts",
+    "taluks",
+    "villages",
+    "destinations",
+    "destination_images",
+    "business_categories",
+    "businesses",
+    "business_category_mappings",
+    "business_addresses",
+    "business_documents",
+    "business_images",
+    "business_verifications",
+    "media_assets",
+    "services",
+    "service_images",
+    "service_pricing",
+    "service_availability",
+    "service_amenities",
+    "accommodation_details",
+    "tourist_guide_details",
+    "cultural_activity_details",
+    "food_service_details",
+    "adventure_service_details",
+    "transportation_details",
+    "handicraft_details",
+    "rural_tourism_details",
+    "bookings",
+    "booking_items",
+    "booking_status_history",
+    "availability_reservations",
+    "payments",
+    "refunds",
+    "booking_tickets",
+    "reviews",
+    "review_images",
+    "saved_destinations",
+    "saved_services",
+    "notifications",
+    "support_tickets",
+    "support_messages",
+    "audit_logs",
+]
+
+
+def _read_all_migrations() -> str:
+    files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    assert len(files) >= 8, "Expected at least 8 ordered SQL migration files."
+    return "\n".join(f.read_text(encoding="utf-8") for f in files)
+
+
+def test_all_required_tables_created_and_rls_enabled() -> None:
+    sql = _read_all_migrations()
+    rls_sql = (MIGRATIONS_DIR / "202612110008_row_level_security.sql").read_text(encoding="utf-8")
+
+    for table in REQUIRED_TABLES:
+        assert re.search(
+            rf"CREATE TABLE IF NOT EXISTS public\.{table}\b", sql
+        ), f"Missing table definition: public.{table}"
+        assert re.search(
+            rf"ALTER TABLE public\.{table} ENABLE ROW LEVEL SECURITY;", rls_sql
+        ), f"Missing RLS enablement for: public.{table}"
+
+
+def test_no_floating_point_money_and_restricted_deletes() -> None:
+    sql = _read_all_migrations()
+    assert not re.search(r"\b(FLOAT|REAL|DOUBLE PRECISION)\b", sql, re.IGNORECASE)
+
+    # Critical tables must use ON DELETE RESTRICT, never ON DELETE CASCADE
+    for critical_fk_target in ("bookings(id)", "payments(id)", "businesses(id)", "profiles(id)"):
+        for match in re.finditer(
+            rf"REFERENCES public\.{re.escape(critical_fk_target)}\s+ON DELETE\s+(\w+)",
+            sql,
+        ):
+            # Only saved_destinations / saved_services cascade from profiles
+            snippet = sql[max(0, match.start() - 250) : match.end()]
+            if "saved_destinations" in snippet or "saved_services" in snippet:
+                continue
+            assert match.group(1).upper() == "RESTRICT", (
+                f"Expected ON DELETE RESTRICT for {critical_fk_target}, got {match.group(1)}"
+            )
+
+
+def test_security_definer_functions_pin_search_path() -> None:
+    sql = _read_all_migrations()
+    for match in re.finditer(r"SECURITY DEFINER\s+(.*?)\s+AS\s+\$\$", sql, re.DOTALL):
+        header_block = match.group(1)
+        assert "SET search_path" in header_block, (
+            f"SECURITY DEFINER function missing SET search_path: {header_block}"
+        )
+
+
+def test_signup_trigger_never_grants_admin_and_seed_is_safe() -> None:
+    m1 = (MIGRATIONS_DIR / "202612110001_user_profiles_and_roles.sql").read_text(encoding="utf-8")
+    assert "resolved_role := 'tourist'" in m1
+    assert "resolved_role := 'business_owner'" in m1
+    assert "resolved_role := 'admin'" not in m1
+
+    seed_sql = (SUPABASE_DIR / "seed.sql").read_text(encoding="utf-8")
+    assert "'KA'" in seed_sql
+    assert "'Karnataka'" in seed_sql
+    for slug in (
+        "accommodation",
+        "tourist-guides",
+        "cultural-activities",
+        "local-food",
+        "adventure-tourism",
+        "transportation",
+        "handicrafts",
+        "rural-tourism",
+    ):
+        assert f"'{slug}'" in seed_sql
+    assert "INSERT INTO auth.users" not in seed_sql
+    assert "INSERT INTO public.businesses" not in seed_sql

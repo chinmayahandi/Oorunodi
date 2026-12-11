@@ -3,36 +3,26 @@
 **Tagline:** Explore Local. Discover More.  
 **Initial Geographical Scope:** Karnataka, India  
 **Developer:** Chinmaya Handi  
-**Current Status:** Phase 1 — Project Foundation and UI/UX Design System
+**Current Status:** Phase 2 of 10 — Database, Cloud Storage & Authentication
 
 ---
 
 ## Project Overview
 
-OoruNodi is a smart local tourism business portal connecting travelers with verified local stays, tourist guides, cultural performances, regional cuisine, adventure operators, transportation, traditional handicrafts, and rural tourism experiences across Karnataka.
+OoruNodi connects travelers across Karnataka with verified local stays, tourist guides, cultural activities, local cuisine, adventure operators, transportation, handicrafts, and rural tourism experiences.
 
-Phase 1 establishes the complete monorepo infrastructure, Karnataka-inspired design system, responsive navigation and dashboard layout shells, reusable UI component library, FastAPI backend skeleton, health-check integration, automated tests, and CI workflow.
+- **Phase 1 (Complete):** Monorepo setup, Karnataka-inspired UI/UX design system, preserved Karnataka map branding, responsive layouts, reusable UI component library, FastAPI v1 foundation, and live health check integration.
+- **Phase 2 (Complete — Local Implementation):** Normalized 49-table Supabase PostgreSQL schema & migrations, Row Level Security (RLS), Supabase Auth + SSR session management, Tourist/Business Owner/Admin (MFA-enforced) portals, Cloudinary media & private `authenticated` document storage, RBAC APIs, security tests, and architecture documentation ([docs/phase-2-architecture.md](docs/phase-2-architecture.md)).
 
-> **Scope Note:** Database persistence (Supabase), user authentication, business onboarding, media uploads (Cloudinary), bookings/payments (Razorpay), QR passes, and AI trip planning (Gemini) are intentionally reserved for Phases 2–4.
+> **Scope Note:** Full business category onboarding forms, service publishing workflows, booking engine, Razorpay checkout, QR tickets, and AI trip planning belong to Phases 3+.
 
 ---
 
 ## Technology Stack
 
-### Frontend
-- **Framework:** Next.js 15 (App Router) + React 19
-- **Language:** TypeScript (strict mode)
-- **Styling:** Tailwind CSS v4 + semantic Karnataka design tokens
-- **UI Primitives:** Radix UI (shadcn/ui architecture) + `class-variance-authority`
-- **Icons:** Lucide React (`lucide-react`)
-- **Code Quality:** ESLint (`eslint-config-next`), Prettier (`prettier-plugin-tailwindcss`)
-- **Testing:** Vitest + React Testing Library + `jsdom`
-
-### Backend
-- **Framework:** FastAPI + Starlette
-- **ASGI Server:** Uvicorn
-- **Validation & Settings:** Pydantic v2 + Pydantic Settings
-- **Testing:** Pytest + HTTPX (`TestClient`)
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Radix UI primitives, Lucide React, `@supabase/ssr`, `@supabase/supabase-js`, Vitest, React Testing Library
+- **Backend:** FastAPI, Uvicorn, Pydantic v2, Pydantic Settings, `supabase`, `cloudinary`, `pyjwt[crypto]`, `python-multipart`, Pytest, HTTPX
+- **Database & Storage:** Supabase PostgreSQL (RLS + SQL migrations) and Cloudinary (public optimized media + private `authenticated` business verification documents)
 
 ---
 
@@ -40,56 +30,17 @@ Phase 1 establishes the complete monorepo infrastructure, Karnataka-inspired des
 
 ```text
 OoruNodi/
-├── frontend/
-│   ├── public/
-│   │   ├── branding/               # Approved Karnataka map artwork & scaled PNGs
-│   │   ├── images/
-│   │   └── icons/                  # Favicon & PWA icons
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── (public)/           # Public portal shell, home & dev design-system showcase
-│   │   │   ├── (auth)/             # Phase 2 auth UI placeholders (/login, /register)
-│   │   │   ├── tourist/            # Tourist dashboard layout foundation
-│   │   │   ├── business/           # Business owner dashboard layout foundation
-│   │   │   ├── admin/              # Administrator console layout foundation
-│   │   │   ├── layout.tsx          # Root fonts, metadata, providers & toaster
-│   │   │   ├── loading.tsx         # Global loading screen
-│   │   │   ├── error.tsx           # Global error boundary
-│   │   │   ├── not-found.tsx       # Branded 404 page
-│   │   │   ├── manifest.ts         # Web app manifest
-│   │   │   └── globals.css         # Karnataka semantic color & motion tokens
-│   │   ├── components/
-│   │   │   ├── ui/                 # Reusable accessible UI primitives
-│   │   │   ├── common/             # Containers, headings, health badge, card templates
-│   │   │   ├── layout/             # Navbar, Footer, DashboardShell
-│   │   │   ├── branding/           # OoruNodiBrand logo + typography lockup
-│   │   │   └── design-system/      # Development-only interactive showcase
-│   │   ├── config/                 # Validated public env & navigation configs
-│   │   ├── constants/              # Brand palette & 8 service categories
-│   │   ├── hooks/                  # Locale, toast, and backend health hooks
-│   │   ├── lib/                    # Tailwind merge & formatting utilities
-│   │   ├── services/               # Centralized ApiClient, health service & auth stub
-│   │   ├── types/                  # Strict TypeScript domain & API contracts
-│   │   └── utils/                  # Safe development logger with key redaction
-│   ├── tests/                      # Vitest + React Testing Library suite
-│   ├── .env.example
-│   └── package.json
-├── backend/
-│   ├── app/
-│   │   ├── api/v1/                 # Versioned v1 API router & health endpoint
-│   │   ├── core/                   # Settings, structured logging, global exceptions
-│   │   ├── middleware/             # Request ID & HTTP access logging middleware
-│   │   ├── models/                 # Reserved for Phase 2+ ORM/domain models
-│   │   ├── schemas/                # Standardized APIResponse, ErrorResponse & health schemas
-│   │   ├── services/               # Reserved for Phase 2+ business services
-│   │   ├── repositories/           # Reserved for Phase 2+ data access layer
-│   │   ├── utils/                  # Standardized response builders
-│   │   └── main.py                 # FastAPI app factory, CORS & root routes
-│   ├── tests/                      # Pytest endpoint & exception sanitization suite
-│   ├── pyproject.toml
-│   ├── requirements.txt
-│   └── .env.example
-├── .github/workflows/ci.yml        # GitHub Actions CI checks
+├── frontend/                  # Next.js 15 App Router, SSR Auth, UI Design System
+├── backend/                   # FastAPI v1 APIs, JWT/RBAC/MFA security, Cloudinary & Supabase clients
+│   └── scripts/               # Server-side one-time admin provisioning CLI
+├── supabase/
+│   ├── migrations/            # Ordered SQL schema, indexes, constraints & RLS migrations
+│   ├── tests/                 # SQL RLS verification queries
+│   ├── seed.sql               # Safe Karnataka, 8 categories & language seed data
+│   └── config.toml
+├── docs/
+│   └── phase-2-architecture.md # ER diagram, RLS matrix, security & storage documentation
+├── .github/workflows/ci.yml   # SQL migration, frontend & backend CI workflows
 ├── .gitignore
 └── README.md
 ```
@@ -98,49 +49,55 @@ OoruNodi/
 
 ## Environment Configuration
 
-Copy the safe example templates before running locally. Real `.env` and `.env.local` files are excluded via `.gitignore`.
+Copy the safe `.env.example` templates before starting locally. Real environment files are excluded by `.gitignore`.
 
 ### Frontend (`frontend/.env.local`)
 ```env
 NEXT_PUBLIC_APP_NAME=OoruNodi
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=
 ```
 
 ### Backend (`backend/.env`)
 ```env
 APP_NAME=OoruNodi
-APP_VERSION=0.1.0
 APP_ENV=development
+APP_VERSION=0.2.0
 DEBUG=true
 FRONTEND_URL=http://localhost:3000
 API_V1_PREFIX=/api/v1
 LOG_LEVEL=INFO
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+CLOUDINARY_ROOT_FOLDER=oorunodi
+MAX_PROFILE_IMAGE_SIZE_MB=5
+MAX_SERVICE_IMAGE_SIZE_MB=10
+MAX_DOCUMENT_SIZE_MB=10
 ```
 
-Future server-side integration variables (`SUPABASE_*`, `CLOUDINARY_*`, `RAZORPAY_*`, `GEMINI_API_KEY`) are pre-modeled in `backend/app/core/config.py` using `SecretStr` and optional fields, and remain disconnected in Phase 1.
+Never place `SUPABASE_SERVICE_ROLE_KEY` or `CLOUDINARY_API_SECRET` in `frontend/.env.local` or browser code.
 
 ---
 
 ## Installation & Startup Commands
 
 ### 1. Backend (FastAPI)
-
 ```powershell
 cd backend
 uv venv .venv --python 3.14
 uv pip install -r requirements.txt --python .venv\Scripts\python.exe
 copy .env.example .env
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --host 0.0.0.0 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-- API Root: `http://localhost:8000/`
-- Health Check (v1): `http://localhost:8000/api/v1/health`
-- Swagger UI Docs: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
-
 ### 2. Frontend (Next.js)
-
 ```powershell
 cd frontend
 pnpm install
@@ -148,51 +105,39 @@ copy .env.example .env.local
 pnpm run dev
 ```
 
-- Public Portal: `http://localhost:3000/`
-- Development Design System Showcase: `http://localhost:3000/design-system`
-- Dashboard Layout Previews: `/tourist`, `/business`, `/admin`
+### 3. Supabase Migrations & Admin Provisioning
+See [docs/phase-2-architecture.md](docs/phase-2-architecture.md) for SQL migration execution order, RLS verification, and one-time server-side administrator provisioning (`backend/scripts/provision_admin.py`).
 
 ---
 
-## API Endpoint Documentation (Phase 1)
+## API Endpoint Summary
 
-All responses use a standardized JSON envelope (`success`, `message`, `data` or `error`, and `meta` containing `request_id`, `timestamp`, and `version`) plus the `X-Request-ID` response header.
-
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/` | Root API metadata, version, regional scope, and documentation URLs |
-| `GET` | `/health` | Convenience root health probe |
-| `GET` | `/api/v1/health` | Versioned service health status & future integration readiness flags |
-| `GET` | `/docs` | Interactive Swagger UI documentation (disabled in production mode) |
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/` | Public | Root API metadata |
+| `GET` | `/health`, `/api/v1/health` | Public | Safe service & integration readiness check |
+| `GET` | `/api/v1/auth/me`, `/api/v1/auth/session` | Authenticated | Verified user identity, DB roles & AAL |
+| `GET`, `PATCH` | `/api/v1/users/me` | Authenticated | Read/update safe profile & language fields |
+| `GET`, `PATCH` | `/api/v1/tourists/me` | Tourist | Read/update tourist profile metadata |
+| `GET` | `/api/v1/businesses/me`, `/onboarding-status` | Business Owner | Owned businesses & onboarding status |
+| `GET` | `/api/v1/admin/me`, `/access-check` | Admin + MFA (`aal2`) | Verified admin identity & audit-logged check |
+| `POST` | `/api/v1/storage/upload` | Role/Ownership checked | Upload image or private `authenticated` document |
+| `GET` | `/api/v1/storage/assets/{asset_id}` | Owner or Admin MFA | Retrieve asset metadata |
+| `POST` | `/api/v1/storage/assets/{asset_id}/access-url` | Owner or Admin MFA | Issue short-lived signed URL for private doc |
 
 ---
 
 ## Testing & Verification Commands
 
-### Backend Tests
 ```powershell
+# Backend tests (migrations, JWT/RBAC/MFA security, Cloudinary validation & health)
 cd backend
 .\.venv\Scripts\python.exe -m pytest
-```
 
-### Frontend Checks
-```powershell
+# Frontend checks & tests
 cd frontend
 pnpm run lint
 pnpm run typecheck
 pnpm run test
 pnpm run build
 ```
-
----
-
-## Phase 1 Completion Status
-
-- [x] Monorepo directory structure and `.gitignore` protection
-- [x] Approved Karnataka map logo preserved without distortion or overlaid text
-- [x] Karnataka semantic color palette, Kannada font support (`Noto Sans Kannada`), and reduced-motion accessibility
-- [x] Public Navbar (with 8 service categories dropdown & `EN / ಕನ್ನಡ` toggle), Footer, and Tourist/Business/Admin dashboard shells
-- [x] Reusable UI component library + development-only `/design-system` showcase
-- [x] FastAPI backend with `/api/v1` routing, Swagger docs, CORS, structured logging, and global exception handling
-- [x] Live frontend-to-backend `/api/v1/health` integration
-- [x] Automated backend (`pytest`), frontend (`vitest`), lint, typecheck, production build, and GitHub CI workflow

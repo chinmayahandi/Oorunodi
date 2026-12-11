@@ -1,0 +1,194 @@
+import { env } from "@/config/env";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { apiClient } from "@/services/api-client";
+import type {
+  AdminAccessSummary,
+  ApiResponse,
+  AuthSessionSummary,
+  BusinessOnboardingStatus,
+  TouristProfile,
+  UserProfile,
+} from "@/types/api";
+
+export type PublicSignupRole = "tourist" | "business_owner";
+
+export interface RegisterAccountInput {
+  fullName: string;
+  email: string;
+  phone?: string;
+  password: string;
+  preferredLanguage: "en" | "kn";
+  role: PublicSignupRole;
+}
+
+export class AuthServiceError extends Error {
+  readonly code: string;
+
+  constructor(message: string, code = "AUTH_ERROR") {
+    super(message);
+    this.name = "AuthServiceError";
+    this.code = code;
+  }
+}
+
+function requireSupabaseClient() {
+  const client = getSupabaseBrowserClient();
+  if (!client) {
+    throw new AuthServiceError(
+      "Supabase authentication is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in frontend/.env.local.",
+      "SUPABASE_NOT_CONFIGURED"
+    );
+  }
+  return client;
+}
+
+export async function registerAccount(input: RegisterAccountInput) {
+  const supabase = requireSupabaseClient();
+  const redirectTo = `${env.appUrl}/auth/callback?next=/login`;
+
+  const { data, error } = await supabase.auth.signUp({
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    options: {
+      emailRedirectTo: redirectTo,
+      data: {
+        full_name: input.fullName.trim(),
+        phone: input.phone?.trim() || null,
+        preferred_language: input.preferredLanguage,
+        requested_role: input.role,
+      },
+    },
+  });
+
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "SIGNUP_FAILED");
+  }
+
+  return data;
+}
+
+export async function loginWithPassword(email: string, password: string) {
+  const supabase = requireSupabaseClient();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  });
+
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "LOGIN_FAILED");
+  }
+  return data;
+}
+
+export async function logoutAccount(): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "LOGOUT_FAILED");
+  }
+}
+
+export async function resendVerificationEmail(email: string): Promise<void> {
+  const supabase = requireSupabaseClient();
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: email.trim().toLowerCase(),
+    options: {
+      emailRedirectTo: `${env.appUrl}/auth/callback?next=/login`,
+    },
+  });
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "RESEND_FAILED");
+  }
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const supabase = requireSupabaseClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    redirectTo: `${env.appUrl}/auth/callback?next=/reset-password`,
+  });
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "RESET_REQUEST_FAILED");
+  }
+}
+
+export async function updatePasswordAfterRecovery(newPassword: string): Promise<void> {
+  const supabase = requireSupabaseClient();
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "PASSWORD_UPDATE_FAILED");
+  }
+}
+
+export async function getMfaAssuranceLevel() {
+  const supabase = requireSupabaseClient();
+  const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "MFA_AAL_ERROR");
+  }
+  return data;
+}
+
+export async function listVerifiedTotpFactors() {
+  const supabase = requireSupabaseClient();
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "MFA_FACTORS_ERROR");
+  }
+  return data.totp ?? [];
+}
+
+export async function enrollTotpFactor(friendlyName = "OoruNodi Admin Authenticator") {
+  const supabase = requireSupabaseClient();
+  const { data, error } = await supabase.auth.mfa.enroll({
+    factorType: "totp",
+    friendlyName,
+  });
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "MFA_ENROLL_FAILED");
+  }
+  return data;
+}
+
+export async function verifyTotpCode(factorId: string, code: string) {
+  const supabase = requireSupabaseClient();
+  const { data, error } = await supabase.auth.mfa.challengeAndVerify({
+    factorId,
+    code: code.trim(),
+  });
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "MFA_VERIFY_FAILED");
+  }
+  return data;
+}
+
+// FastAPI Verified Backend Endpoints
+export function fetchAuthMe(accessToken: string): Promise<ApiResponse<UserProfile>> {
+  return apiClient.get<UserProfile>("/auth/me", { accessToken });
+}
+
+export function fetchAuthSession(accessToken: string): Promise<ApiResponse<AuthSessionSummary>> {
+  return apiClient.get<AuthSessionSummary>("/auth/session", { accessToken });
+}
+
+export function updateMyProfile(
+  accessToken: string,
+  payload: Partial<Pick<UserProfile, "full_name" | "phone" | "preferred_language">>
+): Promise<ApiResponse<UserProfile>> {
+  return apiClient.patch<UserProfile>("/users/me", payload, { accessToken });
+}
+
+export function fetchTouristProfile(accessToken: string): Promise<ApiResponse<TouristProfile>> {
+  return apiClient.get<TouristProfile>("/tourists/me", { accessToken });
+}
+
+export function fetchBusinessOnboardingStatus(
+  accessToken: string
+): Promise<ApiResponse<BusinessOnboardingStatus>> {
+  return apiClient.get<BusinessOnboardingStatus>("/businesses/onboarding-status", { accessToken });
+}
+
+export function checkAdminAccess(accessToken: string): Promise<ApiResponse<AdminAccessSummary>> {
+  return apiClient.get<AdminAccessSummary>("/admin/access-check", { accessToken });
+}

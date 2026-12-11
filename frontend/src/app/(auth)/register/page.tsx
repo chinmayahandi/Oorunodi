@@ -1,47 +1,65 @@
 import Link from "next/link";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { ArrowRight, Compass, Store } from "lucide-react";
 
-import { OoruNodiBrand } from "@/components/branding/OoruNodiBrand";
-import { Container } from "@/components/common/Container";
+import { AuthCardLayout } from "@/components/auth/AuthCardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export default function RegisterPlaceholderPage() {
+export default function RegisterChoicePage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-cream py-12">
-      <Container size="narrow" className="flex flex-col items-center">
-        <OoruNodiBrand size="md" showKannada showTagline />
-        <Card className="mt-8 w-full max-w-md">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <Badge variant="gold">Phase 2 Upcoming</Badge>
-              <UserPlus className="size-4 text-forest" />
+    <AuthCardLayout
+      maxWidth="lg"
+      badge={<Badge variant="forest">Choose Account Type</Badge>}
+      title="Join OoruNodi"
+      titleKn="ಊರು ನೋಡಿ ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಖಾತೆ ತೆರೆಯಿರಿ"
+      subtitle="Select the account type that matches how you use OoruNodi across Karnataka."
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="flex flex-col justify-between rounded-2xl border border-border bg-cream/60 p-5">
+          <div className="space-y-2.5">
+            <div className="flex size-11 items-center justify-center rounded-xl bg-forest/10 text-forest">
+              <Compass className="size-5" />
             </div>
-            <CardTitle className="mt-2">Create OoruNodi Account</CardTitle>
-            <CardDescription>
-              Tourist onboarding and local business registration workflows will activate in Phase 2
-              alongside Supabase Auth.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-xl border border-border bg-cream/70 p-4 text-xs leading-relaxed text-secondary-ink">
-              Phase 1 delivers the design system, form primitives, and layout foundations only.
+            <h2 className="text-lg font-bold text-ink">Tourist Account</h2>
+            <p className="text-xs leading-relaxed text-secondary-ink">
+              Explore Karnataka heritage, save destinations, manage preferences, and prepare for
+              verified local bookings.
+            </p>
+          </div>
+          <Button variant="primary" size="md" className="mt-5 w-full" asChild>
+            <Link href="/register/tourist">
+              Register as Tourist
+              <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-2xl border border-border bg-cream/60 p-5">
+          <div className="space-y-2.5">
+            <div className="flex size-11 items-center justify-center rounded-xl bg-sunset/15 text-sunset">
+              <Store className="size-5" />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" size="sm" asChild>
-                <Link href="/">
-                  <ArrowLeft className="size-3.5" />
-                  Back to Home
-                </Link>
-              </Button>
-              <Button variant="secondary" size="sm" asChild>
-                <Link href="/login">Login Preview</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </Container>
-    </div>
+            <h2 className="text-lg font-bold text-ink">Business Owner Account</h2>
+            <p className="text-xs leading-relaxed text-secondary-ink">
+              For Karnataka homestays, tourist guides, artisans, food hosts, and adventure or
+              rural tourism partners.
+            </p>
+          </div>
+          <Button variant="secondary" size="md" className="mt-5 w-full" asChild>
+            <Link href="/register/business">
+              Register as Business Owner
+              <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <p className="mt-5 text-center text-xs text-secondary-ink">
+        Already have an account?{" "}
+        <Link href="/login" className="font-semibold text-forest hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthCardLayout>
   );
 }

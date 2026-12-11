@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowLeft,
@@ -14,6 +15,7 @@ import {
   IndianRupee,
   Layers,
   LayoutDashboard,
+  LogOut,
   Map,
   Menu,
   ShieldCheck,
@@ -27,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { DASHBOARD_NAVIGATION } from "@/config/site";
+import { useAuth } from "@/hooks/use-auth";
 import { useLocale } from "@/hooks/use-locale";
 import type { BreadcrumbEntry, DashboardRole } from "@/types/navigation";
 
@@ -53,9 +56,17 @@ export interface DashboardShellProps {
 }
 
 export function DashboardShell({ role, breadcrumbs, children }: DashboardShellProps) {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { locale, toggleLocale } = useLocale();
+  const { status, profile, signOut } = useAuth();
   const config = DASHBOARD_NAVIGATION[role];
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.push("/login");
+    router.refresh();
+  };
 
   const renderNavItems = (onNavigate?: () => void) => (
     <nav aria-label={`${config.title} sidebar`} className="flex flex-col gap-1">
@@ -201,7 +212,19 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
                     {locale === "en" ? "ಕನ್ನಡ" : "English"}
                   </span>
                 </Button>
-                <Badge variant="gold">Layout Preview</Badge>
+                {status === "authenticated" && profile ? (
+                  <>
+                    <Badge variant="forest" className="hidden sm:inline-flex">
+                      {profile.full_name}
+                    </Badge>
+                    <Button variant="secondary" size="sm" onClick={handleSignOut}>
+                      <LogOut className="size-3.5" />
+                      Logout
+                    </Button>
+                  </>
+                ) : (
+                  <Badge variant="gold">Protected Shell</Badge>
+                )}
               </div>
             </div>
           </header>

@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.middleware.request_logging import RequestLoggingMiddleware
+from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.schemas.health import HealthStatus, RootInfo
 from app.schemas.response import APIResponse
 from app.utils.response import success_response
@@ -24,16 +25,23 @@ logger = logging.getLogger("oorunodi.main")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Log startup and shutdown lifecycle events cleanly."""
+    """Log startup readiness and missing optional environment variable names (never secrets)."""
+    app_settings = get_settings()
     logger.info(
         "Starting %s v%s in %s mode (prefix=%s)",
-        settings.APP_NAME,
-        settings.APP_VERSION,
-        settings.APP_ENV,
-        settings.API_V1_PREFIX,
+        app_settings.APP_NAME,
+        app_settings.APP_VERSION,
+        app_settings.APP_ENV,
+        app_settings.API_V1_PREFIX,
     )
+    missing_vars = app_settings.missing_phase2_variables()
+    if missing_vars:
+        logger.warning(
+            "Phase 2 external integrations not fully configured. Unset variables: %s",
+            ", ".join(missing_vars),
+        )
     yield
-    logger.info("Shutting down %s", settings.APP_NAME)
+    logger.info("Shutting down %s", app_settings.APP_NAME)
 
 
 def create_application() -> FastAPI:
@@ -45,7 +53,7 @@ def create_application() -> FastAPI:
 
     application = FastAPI(
         title=f"{app_settings.APP_NAME} API",
-        description="Smart Local Tourism Business Portal — Karnataka, India (Phase 1 Foundation)",
+        description="Smart Local Tourism Business Portal — Karnataka, India (Phase 2 Database, Storage & Auth)",
         version=app_settings.APP_VERSION,
         docs_url=docs_url,
         redoc_url=redoc_url,
@@ -59,11 +67,12 @@ def create_application() -> FastAPI:
         allow_origins=app_settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Accept"],
         expose_headers=["X-Request-ID"],
     )
 
-    # Request ID & structured HTTP access logging
+    # HTTP security headers & structured request/response logging
+    application.add_middleware(SecurityHeadersMiddleware)
     application.add_middleware(RequestLoggingMiddleware)
 
     # Global exception handlers

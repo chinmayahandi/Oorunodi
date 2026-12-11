@@ -2,8 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ChevronDown, Globe, Menu, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { ChevronDown, Globe, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 
 import { OoruNodiBrand } from "@/components/branding/OoruNodiBrand";
 import { Container } from "@/components/common/Container";
@@ -11,15 +11,29 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PUBLIC_NAV_ITEMS } from "@/config/site";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
+import { useAuth } from "@/hooks/use-auth";
 import { useLocale } from "@/hooks/use-locale";
+import { resolveDashboardRoute } from "@/lib/auth-validation";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { locale, toggleLocale, t } = useLocale();
+  const { status, profile, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
   const [mobileServicesOpen, setMobileServicesOpen] = useState(false);
+
+  const isAuthenticated = status === "authenticated" && Boolean(profile);
+  const dashboardHref = profile ? resolveDashboardRoute(profile.roles) : "/";
+
+  const handleLogout = async () => {
+    await signOut();
+    setMobileOpen(false);
+    router.push("/");
+    router.refresh();
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-cream/95 backdrop-blur-md">
@@ -123,12 +137,30 @@ export function Navbar() {
               <Globe className="size-4 text-forest" />
               <span>{locale === "en" ? "ಕನ್ನಡ" : "English"}</span>
             </Button>
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/login">{t("Login", "ಲಾಗಿನ್")}</Link>
-            </Button>
-            <Button variant="primary" size="sm" asChild>
-              <Link href="/register">{t("Register", "ನೋಂದಣಿ")}</Link>
-            </Button>
+
+            {isAuthenticated && profile ? (
+              <>
+                <Button variant="secondary" size="sm" asChild>
+                  <Link href={dashboardHref}>
+                    <LayoutDashboard className="size-3.5" />
+                    <span className="max-w-28 truncate">{profile.full_name}</span>
+                  </Link>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={handleLogout}>
+                  <LogOut className="size-3.5" />
+                  {t("Logout", "ಲಾಗ್‌ಔಟ್")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="secondary" size="sm" asChild>
+                  <Link href="/login">{t("Login", "ಲಾಗಿನ್")}</Link>
+                </Button>
+                <Button variant="primary" size="sm" asChild>
+                  <Link href="/register">{t("Register", "ನೋಂದಣಿ")}</Link>
+                </Button>
+              </>
+            )}
           </div>
 
           {/* Mobile/Tablet Action Controls */}
@@ -211,18 +243,32 @@ export function Navbar() {
                 );
               })}
 
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 lg:hidden">
-                <Button variant="secondary" size="md" asChild>
-                  <Link href="/login" onClick={() => setMobileOpen(false)}>
-                    {t("Login", "ಲಾಗಿನ್")}
-                  </Link>
-                </Button>
-                <Button variant="primary" size="md" asChild>
-                  <Link href="/register" onClick={() => setMobileOpen(false)}>
-                    {t("Register", "ನೋಂದಣಿ")}
-                  </Link>
-                </Button>
-              </div>
+              {isAuthenticated && profile ? (
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 lg:hidden">
+                  <Button variant="secondary" size="md" asChild>
+                    <Link href={dashboardHref} onClick={() => setMobileOpen(false)}>
+                      Dashboard
+                    </Link>
+                  </Button>
+                  <Button variant="ghost" size="md" onClick={handleLogout}>
+                    <LogOut className="size-4" />
+                    {t("Logout", "ಲಾಗ್‌ಔಟ್")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 lg:hidden">
+                  <Button variant="secondary" size="md" asChild>
+                    <Link href="/login" onClick={() => setMobileOpen(false)}>
+                      {t("Login", "ಲಾಗಿನ್")}
+                    </Link>
+                  </Button>
+                  <Button variant="primary" size="md" asChild>
+                    <Link href="/register" onClick={() => setMobileOpen(false)}>
+                      {t("Register", "ನೋಂದಣಿ")}
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </nav>
           </div>
         )}

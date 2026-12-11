@@ -6,6 +6,7 @@ import { DestinationCard } from "@/components/common/DestinationCard";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { ServiceCategoryCard } from "@/components/common/ServiceCategoryCard";
+import { RoleRegistrationForm } from "@/components/auth/RoleRegistrationForm";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -15,16 +16,36 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { SearchBar } from "@/components/ui/search-bar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
+import { AuthProvider } from "@/hooks/use-auth";
 import { LocaleProvider } from "@/hooks/use-locale";
 import { ToastProvider } from "@/hooks/use-toast";
+import {
+  evaluatePasswordStrength,
+  isValidEmail,
+  isValidPhone,
+  resolveDashboardRoute,
+  sanitizeRedirectPath,
+} from "@/lib/auth-validation";
 import { ApiClient, ApiClientError } from "@/services/api-client";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 function renderWithProviders(ui: React.ReactElement) {
   return render(
     <LocaleProvider>
-      <ToastProvider>
-        <TooltipProvider>{ui}</TooltipProvider>
-      </ToastProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <TooltipProvider>{ui}</TooltipProvider>
+        </ToastProvider>
+      </AuthProvider>
     </LocaleProvider>
   );
 }
@@ -40,14 +61,12 @@ describe("OoruNodi Navigation & Layout Components", () => {
     expect(screen.getByText("Events")).toBeInTheDocument();
     expect(screen.getByText("Trip Planner")).toBeInTheDocument();
 
-    // Open Services dropdown
     const servicesBtn = screen.getByRole("button", { name: /services/i });
     fireEvent.click(servicesBtn);
     for (const cat of SERVICE_CATEGORIES) {
       expect(screen.getByText(cat.name)).toBeInTheDocument();
     }
 
-    // Switch to Kannada
     const langButtons = screen.getAllByLabelText(/switch language/i);
     fireEvent.click(langButtons[0]!);
     expect(screen.getByText("ಮುಖಪುಟ")).toBeInTheDocument();
@@ -132,6 +151,41 @@ describe("OoruNodi Reusable UI Components", () => {
   });
 });
 
+describe("OoruNodi Phase 2 Auth Validation, Open-Redirect Defense & Registration", () => {
+  it("validates email, phone, password strength, open-redirect sanitization, and role routing", () => {
+    expect(isValidEmail("tourist@oorunodi.in")).toBe(true);
+    expect(isValidEmail("invalid-email")).toBe(false);
+
+    expect(isValidPhone("", false)).toBe(true);
+    expect(isValidPhone("", true)).toBe(false);
+    expect(isValidPhone("+91 98765 43210", true)).toBe(true);
+
+    expect(evaluatePasswordStrength("weak").isValid).toBe(false);
+    expect(evaluatePasswordStrength("StrongPass123!").label).toBe("Strong");
+
+    // Open redirect protection
+    expect(sanitizeRedirectPath("/tourist")).toBe("/tourist");
+    expect(sanitizeRedirectPath("//evil.example.com")).toBe("/");
+    expect(sanitizeRedirectPath("https://evil.example.com")).toBe("/");
+    expect(sanitizeRedirectPath("/javascript:alert(1)")).toBe("/");
+
+    expect(resolveDashboardRoute(["admin"])).toBe("/admin");
+    expect(resolveDashboardRoute(["business_owner"])).toBe("/business");
+    expect(resolveDashboardRoute(["tourist"])).toBe("/tourist");
+  });
+
+  it("enforces required validation and matching passwords on RoleRegistrationForm", () => {
+    renderWithProviders(<RoleRegistrationForm role="business_owner" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /create business owner account/i }));
+
+    expect(screen.getByText(/please enter your full name/i)).toBeInTheDocument();
+    expect(screen.getByText(/please enter a valid email/i)).toBeInTheDocument();
+    expect(screen.getByText(/valid 10–15 digit mobile number/i)).toBeInTheDocument();
+    expect(screen.getByText(/accept the terms/i)).toBeInTheDocument();
+  });
+});
+
 describe("OoruNodi API Client", () => {
   it("parses standardized health responses and handles backend errors", async () => {
     const mockFetch = vi.fn().mockResolvedValueOnce({
@@ -140,8 +194,8 @@ describe("OoruNodi API Client", () => {
       json: async () => ({
         success: true,
         message: "OoruNodi API is healthy.",
-        data: { status: "healthy", service: "OoruNodi", version: "0.1.0" },
-        meta: { request_id: "req-123", timestamp: "2026-12-11T00:00:00Z", version: "0.1.0" },
+        data: { status: "healthy", service: "OoruNodi", version: "0.2.0" },
+        meta: { request_id: "req-123", timestamp: "2026-12-11T00:00:00Z", version: "0.2.0" },
       }),
     });
     vi.stubGlobal("fetch", mockFetch);
@@ -158,7 +212,7 @@ describe("OoruNodi API Client", () => {
       json: async () => ({
         success: false,
         error: { code: "INTERNAL_SERVER_ERROR", message: "Unexpected failure" },
-        meta: { request_id: "req-err", timestamp: "2026-12-11T00:00:00Z", version: "0.1.0" },
+        meta: { request_id: "req-err", timestamp: "2026-12-11T00:00:00Z", version: "0.2.0" },
       }),
     });
 

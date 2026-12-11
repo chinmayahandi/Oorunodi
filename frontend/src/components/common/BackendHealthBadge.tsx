@@ -11,6 +11,22 @@ import { env } from "@/config/env";
 import { useBackendHealth } from "@/hooks/use-backend-health";
 import { formatUptime } from "@/lib/utils";
 
+function IntegrationPill({
+  label,
+  state,
+}: {
+  label: string;
+  state: "not_configured" | "connected" | "unreachable" | undefined;
+}) {
+  if (state === "connected") {
+    return <Badge variant="forest">{label}: Connected</Badge>;
+  }
+  if (state === "unreachable") {
+    return <Badge variant="cultural">{label}: Unreachable</Badge>;
+  }
+  return <Badge variant="neutral">{label}: Credentials Pending</Badge>;
+}
+
 export function BackendHealthCard() {
   const { status, data, requestId, errorMessage, errorCode, refresh } = useBackendHealth();
 
@@ -22,7 +38,7 @@ export function BackendHealthCard() {
             <Activity className="size-4" />
           </div>
           <div>
-            <CardTitle className="text-base">FastAPI Backend Connectivity</CardTitle>
+            <CardTitle className="text-base">FastAPI &amp; Infrastructure Health</CardTitle>
             <p className="text-xs text-secondary-ink">
               Endpoint: <code className="font-mono text-ink">{env.apiUrl}/health</code>
             </p>
@@ -30,11 +46,14 @@ export function BackendHealthCard() {
         </div>
 
         <div className="flex items-center gap-2">
-          {status === "connected" && (
+          {status === "connected" && data?.status === "healthy" && (
             <Badge variant="forest">
               <CheckCircle2 className="size-3" />
               Healthy
             </Badge>
+          )}
+          {status === "connected" && data?.status === "degraded" && (
+            <Badge variant="sunset">Degraded</Badge>
           )}
           {status === "loading" && <Badge variant="gold">Checking...</Badge>}
           {status === "error" && (
@@ -105,10 +124,10 @@ export function BackendHealthCard() {
                 </p>
               </div>
             </div>
-            <p className="text-xs text-secondary-ink">
-              Phase 1 verification: External integrations (Supabase, Cloudinary, Razorpay, Gemini)
-              are registered in backend config and remain disconnected by design.
-            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <IntegrationPill label="Supabase DB" state={data.integration_statuses?.supabase} />
+              <IntegrationPill label="Cloudinary" state={data.integration_statuses?.cloudinary} />
+            </div>
           </div>
         )}
       </CardContent>

@@ -20,7 +20,7 @@ class RootInfo(BaseModel):
 
 
 class HealthStatus(BaseModel):
-    """Backend service health monitoring payload."""
+    """Backend service health monitoring payload (never leaks secrets or URLs)."""
 
     status: Literal["healthy", "degraded"]
     service: str
@@ -29,3 +29,6 @@ class HealthStatus(BaseModel):
     uptime_seconds: float = Field(ge=0.0)
     checked_at: datetime
     integrations_configured: dict[str, bool]
+    integration_statuses: dict[str, Literal["not_configured", "connected", "unreachable"]] = Field(
+        default_factory=dict
+    )
