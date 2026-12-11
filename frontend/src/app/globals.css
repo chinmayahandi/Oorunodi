@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+:root {
+  /* Core Karnataka Tourism Design Palette */
+  --ooru-forest: #126b45;
+  --ooru-deep-green: #064e3b;
+  --ooru-gold: #f5b700;
+  --ooru-sunset: #f97316;
+  --ooru-coastal: #0284c7;
+  --ooru-cultural: #c62828;
+  --ooru-cream: #fff9ef;
+  --ooru-surface: #ffffff;
+  --ooru-ink: #172b24;
+  --ooru-secondary-ink: #64748b;
+
+  /* Semantic Design Tokens */
+  --background: var(--ooru-cream);
+  --foreground: var(--ooru-ink);
+  --card: var(--ooru-surface);
+  --card-foreground: var(--ooru-ink);
+  --popover: var(--ooru-surface);
+  --popover-foreground: var(--ooru-ink);
+
+  --primary: var(--ooru-forest);
+  --primary-hover: var(--ooru-deep-green);
+  --primary-foreground: #ffffff;
+
+  --secondary: #eef5f0;
+  --secondary-foreground: var(--ooru-deep-green);
+
+  --muted: #f5efe3;
+  --muted-foreground: var(--ooru-secondary-ink);
+
+  --accent: var(--ooru-gold);
+  --accent-foreground: #172b24;
+
+  --destructive: var(--ooru-cultural);
+  --destructive-foreground: #ffffff;
+
+  --info: var(--ooru-coastal);
+  --warning: var(--ooru-sunset);
+  --success: var(--ooru-forest);
+
+  --border: #e5decb;
+  --input: #d6ceb8;
+  --ring: var(--ooru-forest);
+
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+
+  --shadow-subtle: 0 1px 2px rgba(23, 43, 36, 0.05), 0 4px 16px rgba(23, 43, 36, 0.04);
+  --shadow-card: 0 2px 6px rgba(23, 43, 36, 0.05), 0 12px 28px rgba(6, 78, 59, 0.07);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-forest: var(--ooru-forest);
+  --color-deep-green: var(--ooru-deep-green);
+  --color-gold: var(--ooru-gold);
+  --color-sunset: var(--ooru-sunset);
+  --color-coastal: var(--ooru-coastal);
+  --color-cultural: var(--ooru-cultural);
+  --color-cream: var(--ooru-cream);
+  --color-surface: var(--ooru-surface);
+  --color-ink: var(--ooru-ink);
+  --color-secondary-ink: var(--ooru-secondary-ink);
+
+  --font-sans: var(--font-plus-jakarta), var(--font-kannada), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-fraunces), var(--font-kannada), Georgia, serif;
+  --font-kannada: var(--font-kannada), "Noto Sans Kannada", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Accessible high-contrast keyboard focus ring */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ooru-forest);
+  outline-offset: 2px;
+}
+
+/* Respect user reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.ooru-card-shadow {
+  box-shadow: var(--shadow-subtle);
+}
+
+.ooru-card-elevated {
+  box-shadow: var(--shadow-card);
+}
