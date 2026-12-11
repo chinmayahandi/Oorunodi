@@ -43,6 +43,19 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function normalizeBearerToken(rawToken?: string): string | undefined {
+  if (!rawToken) return undefined;
+  let cleaned = rawToken.trim();
+  if (cleaned.toLowerCase().startsWith("bearer ")) {
+    cleaned = cleaned.slice(7).trim();
+  }
+  // Access tokens must be 3-segment JWTs; never forward API keys or opaque refresh tokens
+  if (!cleaned || cleaned.split(".").length !== 3) {
+    return undefined;
+  }
+  return cleaned;
+}
+
 function isApiErrorBody(value: unknown): value is ApiErrorResponse {
   return (
     typeof value === "object" &&
@@ -91,8 +104,9 @@ export class ApiClient {
           Accept: "application/json",
           ...headers,
         };
-        if (accessToken) {
-          reqHeaders.Authorization = `Bearer ${accessToken}`;
+        const bearerToken = normalizeBearerToken(accessToken);
+        if (bearerToken) {
+          reqHeaders.Authorization = `Bearer ${bearerToken}`;
         }
         if (body !== undefined && !isFormData) {
           reqHeaders["Content-Type"] = "application/json";

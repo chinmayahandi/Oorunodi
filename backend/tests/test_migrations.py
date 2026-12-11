@@ -128,3 +128,13 @@ def test_signup_trigger_never_grants_admin_and_seed_is_safe() -> None:
         assert f"'{slug}'" in seed_sql
     assert "INSERT INTO auth.users" not in seed_sql
     assert "INSERT INTO public.businesses" not in seed_sql
+
+
+def test_corrective_auth_trigger_migration_casts_enum_and_blocks_admin() -> None:
+    m9 = (MIGRATIONS_DIR / "202612110009_fix_auth_registration_trigger.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "::public.account_status_type" in m9
+    assert "SET search_path = public, auth" in m9
+    assert "resolved_role := 'admin'" not in m9
+    assert "DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;" in m9

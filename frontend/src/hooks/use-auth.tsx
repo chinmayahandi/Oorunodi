@@ -5,7 +5,11 @@ import type { Session } from "@supabase/supabase-js";
 
 import { env } from "@/config/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { fetchAuthMe, logoutAccount } from "@/services/auth.service";
+import {
+  fetchAuthMeWithRefresh,
+  formatAuthError,
+  logoutAccount,
+} from "@/services/auth.service";
 import type { UserProfile } from "@/types/api";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "unconfigured";
@@ -41,14 +45,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setSession(nextSession);
     try {
-      const res = await fetchAuthMe(nextSession.access_token);
-      setProfile(res.data);
+      const { response, accessToken } = await fetchAuthMeWithRefresh(nextSession.access_token);
+      if (accessToken !== nextSession.access_token) {
+        setSession((prev) => (prev ? { ...prev, access_token: accessToken } : prev));
+      }
+      setProfile(response.data);
       setError(null);
       setStatus("authenticated");
-      return res.data;
+      return response.data;
     } catch (err) {
+      const formatted = formatAuthError(err);
       setProfile(null);
-      setError(err instanceof Error ? err.message : "Could not verify account session.");
+      setError(formatted.message);
       setStatus("unauthenticated");
       return null;
     }
@@ -70,8 +78,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
+      if (event === "SIGNED_OUT") {
+        setSession(null);
+        setProfile(null);
+        setError(null);
+        setStatus("unauthenticated");
+        return;
+      }
       void hydrateFromBackend(nextSession);
     });
 

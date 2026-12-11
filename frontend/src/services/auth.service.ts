@@ -1,6 +1,6 @@
 import { env } from "@/config/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { apiClient } from "@/services/api-client";
+import { ApiClientError, apiClient } from "@/services/api-client";
 import type {
   AdminAccessSummary,
   ApiResponse,
@@ -62,6 +62,14 @@ export async function registerAccount(input: RegisterAccountInput) {
 
   if (error) {
     throw new AuthServiceError(error.message, error.code ?? "SIGNUP_FAILED");
+  }
+
+  // Supabase GoTrue returns an empty identities array when email already exists and confirmations are on
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    throw new AuthServiceError(
+      "An account with this email address already exists.",
+      "USER_ALREADY_EXISTS"
+    );
   }
 
   return data;
@@ -166,6 +174,84 @@ export async function verifyTotpCode(factorId: string, code: string) {
 // FastAPI Verified Backend Endpoints
 export function fetchAuthMe(accessToken: string): Promise<ApiResponse<UserProfile>> {
   return apiClient.get<UserProfile>("/auth/me", { accessToken });
+}
+
+export async function fetchAuthMeWithRefresh(
+  accessToken: string
+): Promise<{ response: ApiResponse<UserProfile>; accessToken: string }> {
+  try {
+    const response = await fetchAuthMe(accessToken);
+    return { response, accessToken };
+  } catch (err) {
+    if (err instanceof ApiClientError && err.status === 401 && err.code === "TOKEN_EXPIRED") {
+      const supabase = getSupabaseBrowserClient();
+      if (supabase) {
+        const { data, error } = await supabase.auth.refreshSession();
+        const freshToken = data.session?.access_token;
+        if (!error && freshToken && freshToken !== accessToken) {
+          const retried = await fetchAuthMe(freshToken);
+          return { response: retried, accessToken: freshToken };
+        }
+      }
+    }
+    throw err;
+  }
+}
+
+export function formatAuthError(err: unknown): { message: string; needsVerification: boolean } {
+  if (err instanceof ApiClientError) {
+    switch (err.code) {
+      case "TOKEN_EXPIRED":
+        return { message: "Your session has expired. Please sign in again.", needsVerification: false };
+      case "INVALID_TOKEN":
+      case "TOKEN_CLOCK_SKEW":
+      case "INVALID_TOKEN_ALGORITHM":
+      case "UNAUTHENTICATED":
+        return {
+          message: "Your authentication session could not be verified. Please sign in again.",
+          needsVerification: false,
+        };
+      case "ACCOUNT_SUSPENDED":
+      case "ACCOUNT_DEACTIVATED":
+        return {
+          message: "Your account is currently suspended or deactivated. Contact support for assistance.",
+          needsVerification: false,
+        };
+      case "PROFILE_NOT_FOUND":
+      case "PROFILE_SETUP_INCOMPLETE":
+        return {
+          message: "Your account profile setup is incomplete. Please contact support or re-verify your email.",
+          needsVerification: false,
+        };
+      case "FORBIDDEN_ROLE":
+      case "MFA_REQUIRED":
+        return { message: err.message, needsVerification: false };
+      case "AUTH_PROVIDER_UNAVAILABLE":
+      case "DATABASE_UNAVAILABLE":
+      case "NETWORK_ERROR":
+      case "REQUEST_TIMEOUT":
+        return {
+          message: "Temporary server connection failure. Please check that the backend is running and retry.",
+          needsVerification: false,
+        };
+      default:
+        return { message: err.message, needsVerification: false };
+    }
+  }
+
+  const rawMsg = err instanceof Error ? err.message : "Authentication failed. Please try again.";
+  const lower = rawMsg.toLowerCase();
+
+  if (lower.includes("invalid login credentials")) {
+    return { message: "Incorrect email address or password.", needsVerification: false };
+  }
+  if (lower.includes("email not confirmed") || lower.includes("confirm")) {
+    return {
+      message: "Email verification is required before signing in.",
+      needsVerification: true,
+    };
+  }
+  return { message: rawMsg, needsVerification: false };
 }
 
 export function fetchAuthSession(accessToken: string): Promise<ApiResponse<AuthSessionSummary>> {

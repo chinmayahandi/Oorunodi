@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, LogIn, ShieldCheck } from "lucide-react";
@@ -21,7 +21,8 @@ import {
 } from "@/lib/auth-validation";
 import {
   AuthServiceError,
-  fetchAuthMe,
+  fetchAuthMeWithRefresh,
+  formatAuthError,
   loginWithPassword,
   logoutAccount,
 } from "@/services/auth.service";
@@ -29,7 +30,7 @@ import {
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshProfile } = useAuth();
+  const { status, profile, refreshProfile } = useAuth();
   const { t } = useLocale();
   const { toast } = useToast();
 
@@ -41,6 +42,22 @@ function LoginFormContent() {
 
   const reason = searchParams.get("reason");
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
+
+  // Redirect already-authenticated non-admin sessions cleanly without loops
+  useEffect(() => {
+    if (status === "authenticated" && profile && !submitting) {
+      if (profile.roles.includes("admin")) {
+        return;
+      }
+      const target =
+        nextPath && !nextPath.startsWith("/admin")
+          ? nextPath
+          : resolveDashboardRoute(profile.roles);
+      if (target && target !== "/login") {
+        router.replace(target);
+      }
+    }
+  }, [status, profile, submitting, nextPath, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,18 +74,19 @@ function LoginFormContent() {
     }
 
     setSubmitting(true);
+    let signedInSupabase = false;
     try {
       const authData = await loginWithPassword(email, password);
       const token = authData.session?.access_token;
       if (!token) {
         throw new AuthServiceError("No active session returned. Please try again.");
       }
+      signedInSupabase = true;
 
-      const profileRes = await fetchAuthMe(token);
+      const { response: profileRes } = await fetchAuthMeWithRefresh(token);
       const roles = profileRes.data.roles;
 
       if (roles.includes("admin")) {
-        // Admins must authenticate through the dedicated MFA-enforced admin login portal
         await logoutAccount();
         router.push("/admin/login");
         return;
@@ -87,12 +105,13 @@ function LoginFormContent() {
       router.push(target);
       router.refresh();
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Sign-in failed. Please check your credentials.";
-      if (msg.toLowerCase().includes("confirm") || msg.toLowerCase().includes("verify")) {
-        setNeedsVerification(true);
+      if (signedInSupabase) {
+        // Clear stale partial session if backend verification/profile check rejected
+        await logoutAccount().catch(() => undefined);
       }
-      setErrorMessage(msg);
+      const formatted = formatAuthError(err);
+      setNeedsVerification(formatted.needsVerification);
+      setErrorMessage(formatted.message);
     } finally {
       setSubmitting(false);
     }

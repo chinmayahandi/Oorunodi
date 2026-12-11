@@ -1,10 +1,15 @@
 """Repository for profiles, roles, tourist profiles, and preferences."""
 
+import logging
+import re
 from typing import Any
 
 from supabase import Client
 
 from app.integrations.supabase import get_service_supabase_client, get_user_supabase_client
+
+logger = logging.getLogger("oorunodi.repositories.user")
+_PHONE_RE = re.compile(r"^\+?[0-9]{10,15}$")
 
 
 class UserRepository:
@@ -21,7 +26,10 @@ class UserRepository:
         client = self._service()
         profile_res = (
             client.table("profiles")
-            .select("id, full_name, email, phone, avatar_url, preferred_language, account_status, deleted_at, created_at, updated_at")
+            .select(
+                "id, full_name, email, phone, avatar_url, preferred_language, "
+                "account_status, deleted_at, created_at, updated_at"
+            )
             .eq("id", user_id)
             .is_("deleted_at", "null")
             .limit(1)
@@ -41,6 +49,80 @@ class UserRepository:
         )
         profile["roles"] = [str(r["role"]) for r in (roles_res.data or [])]
         return profile
+
+    def reconcile_missing_profile(self, user_id: str) -> dict[str, Any] | None:
+        """Safely backfill profile and non-admin role for an existing verified auth.users record."""
+        client = self._service()
+        try:
+            auth_res = client.auth.admin.get_user_by_id(user_id)
+        except Exception:
+            logger.warning("Could not query Supabase Auth admin API for profile reconciliation.")
+            return None
+
+        auth_user = getattr(auth_res, "user", None)
+        if not auth_user or not getattr(auth_user, "id", None):
+            return None
+
+        metadata = getattr(auth_user, "user_metadata", None) or {}
+        email = str(getattr(auth_user, "email", "") or "").strip().lower()
+        if not email:
+            email = f"{user_id}@no-email.local"
+
+        raw_name = str(metadata.get("full_name") or "").strip()
+        if len(raw_name) < 2:
+            raw_name = email.split("@", 1)[0].strip()
+        if len(raw_name) < 2:
+            raw_name = "OoruNodi User"
+
+        raw_phone = re.sub(r"[\s\-]+", "", str(metadata.get("phone") or ""))
+        phone = raw_phone if _PHONE_RE.match(raw_phone) else None
+        lang = "kn" if metadata.get("preferred_language") == "kn" else "en"
+
+        # Never trust metadata to assign 'admin'
+        requested_role = str(metadata.get("requested_role") or "tourist")
+        resolved_role = "business_owner" if requested_role == "business_owner" else "tourist"
+        confirmed_at = getattr(auth_user, "email_confirmed_at", None)
+        account_status = "active" if confirmed_at else "pending_verification"
+
+        client.table("profiles").upsert(
+            {
+                "id": user_id,
+                "full_name": raw_name,
+                "email": email,
+                "phone": phone,
+                "preferred_language": lang,
+                "account_status": account_status,
+            },
+            on_conflict="id",
+        ).execute()
+
+        existing_roles = (
+            client.table("user_roles")
+            .select("role")
+            .eq("user_id", user_id)
+            .eq("is_active", True)
+            .execute()
+            .data
+            or []
+        )
+        if not existing_roles:
+            client.table("user_roles").upsert(
+                {"user_id": user_id, "role": resolved_role, "is_active": True},
+                on_conflict="user_id,role",
+            ).execute()
+
+        client.table("user_preferences").upsert(
+            {"user_id": user_id, "preferred_language": lang},
+            on_conflict="user_id",
+        ).execute()
+
+        if resolved_role == "tourist" and not existing_roles:
+            client.table("tourist_profiles").upsert(
+                {"user_id": user_id},
+                on_conflict="user_id",
+            ).execute()
+
+        return self.get_user_security_context(user_id)
 
     def update_profile_and_preferences(
         self,

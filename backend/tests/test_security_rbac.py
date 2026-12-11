@@ -229,3 +229,100 @@ def test_security_headers_present_on_responses(rbac_client) -> None:
     res = client.get("/")
     assert res.headers.get("X-Content-Type-Options") == "nosniff"
     assert res.headers.get("X-Frame-Options") == "DENY"
+
+
+def test_clock_skew_leeway_and_wrong_issuer_rejected(rbac_client) -> None:
+    from app.core.security import SupabaseJWTVerifier
+
+    client, _ = rbac_client
+    verifier = SupabaseJWTVerifier()
+
+    # Token with iat 5s ahead (within 30s leeway) succeeds
+    slight_skew_token = jwt.encode(
+        {
+            "sub": "tourist-1",
+            "aud": "authenticated",
+            "iss": f"{TEST_SUPABASE_URL}/auth/v1",
+            "iat": int(time.time()) + 5,
+            "exp": int(time.time()) + 3600,
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    claims = verifier.verify_access_token(slight_skew_token)
+    assert claims.user_id == "tourist-1"
+    assert (
+        client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {slight_skew_token}"}).status_code
+        == 200
+    )
+
+    # Token with iat 120s ahead (beyond 30s leeway) rejected cleanly
+    far_future_token = jwt.encode(
+        {
+            "sub": "tourist-1",
+            "aud": "authenticated",
+            "iss": f"{TEST_SUPABASE_URL}/auth/v1",
+            "iat": int(time.time()) + 120,
+            "exp": int(time.time()) + 3600,
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    res_skew = client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {far_future_token}"}
+    )
+    assert res_skew.status_code == 401
+    assert res_skew.json()["error"]["code"] == "TOKEN_CLOCK_SKEW"
+
+    # Token from another Supabase project (issuer mismatch) rejected
+    other_project_token = _make_token(
+        user_id="tourist-1", iss="https://other-project.supabase.co/auth/v1"
+    )
+    res_other = client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {other_project_token}"}
+    )
+    assert res_other.status_code == 401
+    assert res_other.json()["error"]["code"] == "INVALID_TOKEN"
+
+
+def test_es256_jwks_verification_with_ec_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from app.core.security import SupabaseJWTVerifier
+
+    monkeypatch.setenv("SUPABASE_URL", TEST_SUPABASE_URL)
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_pub")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_srv")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "")
+    get_settings.cache_clear()
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+
+    token = jwt.encode(
+        {
+            "sub": "ec-user-1",
+            "email": "ec@example.com",
+            "aud": "authenticated",
+            "iss": f"{TEST_SUPABASE_URL}/auth/v1",
+            "aal": "aal1",
+            "iat": int(time.time()) + 3,
+            "exp": int(time.time()) + 3600,
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-ec-kid"},
+    )
+
+    class FakeSigningKey:
+        key = public_key
+
+    class FakeJWKClient:
+        def get_signing_key_from_jwt(self, _tok: str) -> FakeSigningKey:
+            return FakeSigningKey()
+
+    verifier = SupabaseJWTVerifier()
+    monkeypatch.setattr(verifier, "_get_jwk_client", lambda **_kw: FakeJWKClient())
+    claims = verifier.verify_access_token(token)
+    assert claims.user_id == "ec-user-1"
+    assert claims.email == "ec@example.com"
+    get_settings.cache_clear()

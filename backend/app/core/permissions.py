@@ -1,6 +1,7 @@
 """Centralized authentication, account status, RBAC, and admin MFA dependencies."""
 
 from dataclasses import dataclass
+import logging
 from typing import Callable
 
 from fastapi import Depends, Request, status
@@ -11,6 +12,7 @@ from app.core.security import SupabaseJWTVerifier, VerifiedTokenClaims
 from app.repositories.user_repository import UserRepository
 
 bearer_scheme = HTTPBearer(auto_error=False)
+logger = logging.getLogger("oorunodi.permissions")
 
 
 @dataclass(frozen=True)
@@ -71,12 +73,41 @@ def get_current_user(
 ) -> AuthenticatedUser:
     """Resolve authenticated user profile and active roles from Supabase PostgreSQL."""
     access_token, claims = token_and_claims
-    record = user_repo.get_user_security_context(claims.user_id)
+    try:
+        record = user_repo.get_user_security_context(claims.user_id)
+    except AppException:
+        raise
+    except Exception as exc:
+        logger.warning("Database lookup failed in get_current_user (%s).", type(exc).__name__)
+        raise AppException(
+            message="Temporary database connection failure while verifying your account.",
+            code="DATABASE_UNAVAILABLE",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
+
+    if record is None:
+        # Controlled profile reconciliation for verified Auth users missing a profile row
+        reconcile = getattr(user_repo, "reconcile_missing_profile", None)
+        if callable(reconcile):
+            try:
+                record = reconcile(claims.user_id)
+            except Exception as exc:
+                logger.warning("Profile reconciliation failed (%s).", type(exc).__name__)
+                record = None
+
     if record is None:
         raise AppException(
-            message="User profile not found.",
+            message="Account profile setup is incomplete. Please contact support or verify your account.",
             code="PROFILE_NOT_FOUND",
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    roles = tuple(record.get("roles") or ())
+    if not roles:
+        raise AppException(
+            message="Account role setup is incomplete. No active application role assigned.",
+            code="PROFILE_SETUP_INCOMPLETE",
+            status_code=status.HTTP_403_FORBIDDEN,
         )
 
     account_status = str(record["account_status"])
@@ -95,7 +126,7 @@ def get_current_user(
         avatar_url=record.get("avatar_url"),
         preferred_language=str(record.get("preferred_language") or "en"),
         account_status=account_status,
-        roles=tuple(record.get("roles") or ()),
+        roles=roles,
         aal=claims.aal,
         amr_methods=claims.amr_methods,
         access_token=access_token,

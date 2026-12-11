@@ -219,4 +219,32 @@ describe("OoruNodi API Client", () => {
     await expect(client.get("/health")).rejects.toBeInstanceOf(ApiClientError);
     vi.unstubAllGlobals();
   });
+
+  it("ignores non-JWT tokens and strips duplicate Bearer prefix before sending Authorization", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      json: async () => ({
+        success: true,
+        message: "ok",
+        data: {},
+        meta: { request_id: "r1", timestamp: "2026-12-11T00:00:00Z", version: "0.2.0" },
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const client = new ApiClient("http://localhost:8000/api/v1");
+
+    // Non-JWT (e.g. opaque refresh token or API key) must NOT be sent as Authorization
+    await client.get("/auth/me", { accessToken: "sb_publishable_not_a_jwt" });
+    const firstHeaders = mockFetch.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    expect(firstHeaders.Authorization).toBeUndefined();
+
+    // Valid 3-segment JWT with accidental Bearer prefix is normalized once
+    await client.get("/auth/me", { accessToken: "Bearer aaa.bbb.ccc" });
+    const secondHeaders = mockFetch.mock.calls[1]?.[1]?.headers as Record<string, string>;
+    expect(secondHeaders.Authorization).toBe("Bearer aaa.bbb.ccc");
+
+    vi.unstubAllGlobals();
+  });
 });
