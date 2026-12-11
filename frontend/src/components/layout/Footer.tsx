@@ -18,18 +18,18 @@ export function Footer() {
           <div className="space-y-4 lg:col-span-4">
             <OoruNodiBrand size="md" showKannada showTagline inverted />
             <p className="max-w-sm text-sm leading-relaxed text-white/80">
-              {BRANDING.fullTitle} empowering authentic local stays, heritage experiences, rural
-              tourism, and small tourism enterprises across {BRANDING.regionScope}.
+              {BRANDING.fullTitle} connecting travelers with verified homestays, tourist guides,
+              cultural performances, local cuisine, handicrafts, and rural tourism across{" "}
+              {BRANDING.regionScope}.
             </p>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-gold">
               <MapPin className="size-3.5" />
               <span>Initial Scope: {BRANDING.regionScope}</span>
             </div>
 
-            {/* Social Media Configuration Slot */}
             <div className="pt-2">
               <p className="text-xs font-semibold tracking-wider text-white/70 uppercase">
-                Social Channels
+                Contact &amp; Social Channels
               </p>
               {configuredSocials.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -46,10 +46,12 @@ export function Footer() {
                   ))}
                 </div>
               ) : (
-                <p className="mt-1.5 text-xs text-white/65">
-                  Official channels are configured in{" "}
-                  <code className="font-mono text-white/85">SOCIAL_LINKS_CONFIG</code> and will be
-                  linked upon public launch.
+                <p className="mt-1.5 text-xs text-white/70">
+                  Submit inquiries securely via our{" "}
+                  <Link href="/contact" className="font-semibold text-gold hover:underline">
+                    Contact Us
+                  </Link>{" "}
+                  page. Official social channels will be linked upon public launch.
                 </p>
               )}
             </div>
@@ -95,7 +97,7 @@ export function Footer() {
             {BRANDING.developer}.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="gold">{BRANDING.phase}</Badge>
+            <Badge variant="gold">Phase 3 — Public Tourism Portal</Badge>
           </div>
         </div>
       </Container>

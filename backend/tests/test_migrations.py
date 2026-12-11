@@ -138,3 +138,30 @@ def test_corrective_auth_trigger_migration_casts_enum_and_blocks_admin() -> None
     assert "SET search_path = public, auth" in m9
     assert "resolved_role := 'admin'" not in m9
     assert "DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;" in m9
+
+
+def test_phase3_migration_and_karnataka_seed_preserve_rls_and_honesty() -> None:
+    m10 = (MIGRATIONS_DIR / "202612110010_phase3_public_tourism_content.sql").read_text(
+        encoding="utf-8"
+    )
+    for table in ("cultural_highlights", "cultural_events", "contact_inquiries"):
+        assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in m10
+
+    assert "CREATE POLICY \"cultural_highlights_public_read\"" in m10
+    assert "CREATE POLICY \"cultural_events_public_read\"" in m10
+    assert "REVOKE ALL ON public.contact_inquiries FROM anon, authenticated;" in m10
+    assert "CREATE POLICY \"contact_inquiries_admin_read\"" in m10
+    assert "idx_destinations_fts" in m10
+    assert "idx_businesses_fts" in m10
+
+    phase3_seed = (MIGRATIONS_DIR.parent / "seed_phase3_karnataka.sql").read_text(
+        encoding="utf-8"
+    )
+    # Must seed Karnataka districts & pilot destinations (Hampi under Vijayanagara) without fake businesses/reviews
+    for slug in ("mysuru", "vijayanagara", "kodagu", "dakshina-kannada", "bengaluru-urban"):
+        assert f"'{slug}'" in phase3_seed
+    assert "'hampi'" in phase3_seed
+    assert "INSERT INTO public.businesses" not in phase3_seed
+    assert "INSERT INTO public.reviews" not in phase3_seed
+    assert "dates_confirmed" in phase3_seed
+

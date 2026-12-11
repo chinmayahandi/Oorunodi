@@ -26,6 +26,14 @@ import {
   resolveDashboardRoute,
   sanitizeRedirectPath,
 } from "@/lib/auth-validation";
+import { formatEventDateAsiaKolkata, formatPaiseToInr } from "@/lib/i18n";
+import { GlobalSearchInput } from "@/components/public/GlobalSearchInput";
+import {
+  PublicBusinessCard,
+  PublicDestinationCard,
+  PublicDistrictCard,
+  PublicEventCard,
+} from "@/components/public/TourismCards";
 import { ApiClient, ApiClientError } from "@/services/api-client";
 
 vi.mock("next/navigation", () => ({
@@ -59,7 +67,9 @@ describe("OoruNodi Navigation & Layout Components", () => {
     expect(screen.getByText("Local Businesses")).toBeInTheDocument();
     expect(screen.getByText("Culture and Heritage")).toBeInTheDocument();
     expect(screen.getByText("Events")).toBeInTheDocument();
-    expect(screen.getByText("Trip Planner")).toBeInTheDocument();
+    expect(screen.getByText("Register Business")).toBeInTheDocument();
+    expect(screen.getByText("Login")).toBeInTheDocument();
+    expect(screen.getByText("Register")).toBeInTheDocument();
 
     const servicesBtn = screen.getByRole("button", { name: /services/i });
     fireEvent.click(servicesBtn);
@@ -246,5 +256,120 @@ describe("OoruNodi API Client", () => {
     expect(secondHeaders.Authorization).toBe("Bearer aaa.bbb.ccc");
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
+  it("formats INR prices from minor currency paise and formats Asia/Kolkata event dates", () => {
+    expect(formatPaiseToInr(250000)).toContain("2,500");
+    expect(formatPaiseToInr(null)).toBe("Price on request");
+
+    expect(formatEventDateAsiaKolkata("2026-10-15", false, "Dates TBA each autumn")).toBe(
+      "Dates TBA each autumn"
+    );
+    expect(formatEventDateAsiaKolkata("2026-10-15", true, null)).toContain("2026");
+  });
+
+  it("renders GlobalSearchInput with accessible searchbox and submit button", () => {
+    renderWithProviders(<GlobalSearchInput initialQuery="Hampi" />);
+    const input = screen.getByRole("searchbox");
+    expect(input).toHaveValue("Hampi");
+    expect(screen.getByRole("button", { name: /search/i })).toBeInTheDocument();
+  });
+
+  it("renders PublicDistrictCard, PublicDestinationCard, PublicBusinessCard, and PublicEventCard", () => {
+    renderWithProviders(
+      <div>
+        <PublicDistrictCard
+          district={{
+            id: "dist-1",
+            code: "KA-VJN",
+            slug: "vijayanagara",
+            name: "Vijayanagara",
+            name_kn: "ವಿಜಯನಗರ",
+            region: "Kalyana Karnataka",
+            overview: "Home to the UNESCO heritage ruins of Hampi.",
+            overview_kn: null,
+            tourism_types: ["heritage"],
+            cover_image_url: null,
+            image_attribution: null,
+            latitude: 15.2689,
+            longitude: 76.3909,
+            is_featured: true,
+            destination_count: 1,
+            business_count: 0,
+          }}
+        />
+        <PublicDestinationCard
+          destination={{
+            id: "dest-1",
+            slug: "hampi",
+            name: "Hampi",
+            name_kn: "ಹಂಪಿ",
+            district_id: "dist-1",
+            district_name: "Vijayanagara",
+            district_slug: "vijayanagara",
+            locality: "Hospet Taluk",
+            description: "UNESCO World Heritage Site along the Tungabhadra River.",
+            description_kn: null,
+            tourism_types: ["heritage"],
+            best_time_to_visit: "October to February",
+            best_time_to_visit_kn: null,
+            latitude: 15.335,
+            longitude: 76.46,
+            primary_image_url: null,
+            primary_image_alt: null,
+            is_featured: true,
+          }}
+        />
+        <PublicBusinessCard
+          business={{
+            id: "biz-1",
+            registration_ref: "ON-MYS-001",
+            slug: "malnad-coffee-homestay",
+            business_name: "Malnad Coffee Homestay",
+            description: "Verified family homestay.",
+            district_name: "Kodagu",
+            district_slug: "kodagu",
+            locality: "Madikeri",
+            verification_status: "approved",
+            cover_image_url: null,
+            profile_image_url: null,
+            categories: ["Accommodation"],
+            average_rating: 4.8,
+            review_count: 12,
+          }}
+        />
+        <PublicEventCard
+          event={{
+            id: "evt-1",
+            slug: "mysuru-dasara",
+            title: "Mysuru Dasara",
+            title_kn: "ಮೈಸೂರು ದಸರಾ",
+            event_type: "heritage_festival",
+            description: "Karnataka State Festival.",
+            description_kn: null,
+            district_name: "Mysuru",
+            district_slug: "mysuru",
+            venue: "Mysuru Palace",
+            start_date: null,
+            end_date: null,
+            dates_confirmed: false,
+            date_note: "Dates to be announced",
+            image_url: null,
+            image_attribution: null,
+            source_reference: null,
+            is_featured: true,
+          }}
+        />
+      </div>
+    );
+
+    expect(screen.getAllByText("Vijayanagara").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Hampi").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Malnad Coffee Homestay").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Verified")).toBeInTheDocument();
+    expect(screen.getByText("Mysuru Dasara")).toBeInTheDocument();
+    expect(screen.getByText("Dates TBA")).toBeInTheDocument();
   });
 });

@@ -69,6 +69,29 @@ def get_user_supabase_client(access_token: str, settings: Settings | None = None
     )
 
 
+def get_anon_supabase_client(settings: Settings | None = None) -> Client:
+    """Create an anonymous RLS-enforced Supabase client for public read queries."""
+    cfg = settings or get_settings()
+    if not cfg.SUPABASE_URL or not cfg.SUPABASE_PUBLISHABLE_KEY:
+        raise AppException(
+            message="Supabase public client configuration is unavailable.",
+            code="SUPABASE_NOT_CONFIGURED",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    options = ClientOptions(
+        postgrest_client_timeout=cfg.DB_TIMEOUT_SECONDS,
+        storage_client_timeout=cfg.DB_TIMEOUT_SECONDS,
+        auto_refresh_token=False,
+        persist_session=False,
+    )
+    return create_client(
+        str(cfg.SUPABASE_URL),
+        cfg.SUPABASE_PUBLISHABLE_KEY.get_secret_value(),
+        options=options,
+    )
+
+
 def check_supabase_health(settings: Settings | None = None) -> IntegrationHealthResult:
     """Verify live Supabase PostgreSQL connectivity without exposing credentials."""
     cfg = settings or get_settings()

@@ -1,0 +1,366 @@
+"""Pydantic schemas for Phase 3 public read-only tourism APIs and contact endpoint."""
+
+from datetime import date, datetime
+from typing import Any, Generic, Literal, TypeVar
+
+from pydantic import BaseModel, EmailStr, Field
+
+T = TypeVar("T")
+
+
+class PaginationMeta(BaseModel):
+    """Pagination metadata for list and search responses."""
+
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=100)
+    total: int = Field(ge=0)
+    total_pages: int = Field(ge=0)
+
+
+class PaginatedData(BaseModel, Generic[T]):
+    """Generic paginated collection container."""
+
+    items: list[T]
+    pagination: PaginationMeta
+
+
+class PublicStateItem(BaseModel):
+    """Public geographical state record."""
+
+    id: str
+    code: str
+    name: str
+    name_kn: str | None = None
+    country: str
+
+
+class PublicDistrictSummary(BaseModel):
+    """Public Karnataka district summary card."""
+
+    id: str
+    code: str
+    slug: str
+    name: str
+    name_kn: str | None = None
+    region: str | None = None
+    overview: str | None = None
+    overview_kn: str | None = None
+    tourism_types: list[str] = Field(default_factory=list)
+    cover_image_url: str | None = None
+    image_attribution: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    is_featured: bool = False
+    destination_count: int = 0
+    business_count: int = 0
+
+
+class PublicTalukItem(BaseModel):
+    """Public taluk summary."""
+
+    id: str
+    district_id: str
+    name: str
+    name_kn: str | None = None
+
+
+class PublicVillageItem(BaseModel):
+    """Public village/locality summary."""
+
+    id: str
+    taluk_id: str
+    name: str
+    name_kn: str | None = None
+    pincode: str | None = None
+
+
+class PublicDestinationSummary(BaseModel):
+    """Public destination card payload."""
+
+    id: str
+    slug: str
+    name: str
+    name_kn: str | None = None
+    district_id: str
+    district_name: str | None = None
+    district_slug: str | None = None
+    locality: str | None = None
+    description: str
+    description_kn: str | None = None
+    tourism_types: list[str] = Field(default_factory=list)
+    best_time_to_visit: str | None = None
+    best_time_to_visit_kn: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    primary_image_url: str | None = None
+    primary_image_alt: str | None = None
+    is_featured: bool = False
+
+
+class PublicImageItem(BaseModel):
+    """Publicly licensed image item."""
+
+    id: str
+    secure_url: str
+    alt_text: str | None = None
+    alt_text_kn: str | None = None
+    attribution: str | None = None
+    is_primary: bool = False
+
+
+class PublicDestinationDetail(PublicDestinationSummary):
+    """Detailed destination view with verified facts only."""
+
+    historical_info: str | None = None
+    historical_info_kn: str | None = None
+    cultural_info: str | None = None
+    cultural_info_kn: str | None = None
+    main_attractions: list[str] = Field(default_factory=list)
+    visiting_hours: str | None = None
+    entry_fees: str | None = None
+    accessibility_info: str | None = None
+    visitor_guidelines: list[str] = Field(default_factory=list)
+    source_references: list[str] = Field(default_factory=list)
+    images: list[PublicImageItem] = Field(default_factory=list)
+    nearby_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
+    nearby_businesses: list["PublicBusinessSummary"] = Field(default_factory=list)
+
+
+class PublicCategoryItem(BaseModel):
+    """Approved service category with real published service count."""
+
+    id: str
+    slug: str
+    name: str
+    name_kn: str
+    description: str
+    icon_name: str
+    display_order: int
+    published_service_count: int = 0
+
+
+class PublicBusinessSummary(BaseModel):
+    """Strictly verified and published local business summary (no private fields)."""
+
+    id: str
+    registration_ref: str
+    slug: str
+    business_name: str
+    description: str | None = None
+    district_name: str | None = None
+    district_slug: str | None = None
+    locality: str | None = None
+    verification_status: Literal["approved"]
+    cover_image_url: str | None = None
+    profile_image_url: str | None = None
+    categories: list[str] = Field(default_factory=list)
+    average_rating: float | None = None
+    review_count: int = 0
+
+
+class PublicServiceSummary(BaseModel):
+    """Published service summary from an approved business."""
+
+    id: str
+    slug: str
+    title: str
+    title_kn: str | None = None
+    summary: str | None = None
+    category_slug: str
+    category_name: str | None = None
+    business_id: str
+    business_name: str | None = None
+    business_slug: str | None = None
+    business_verified: bool = True
+    district_name: str | None = None
+    district_slug: str | None = None
+    locality: str | None = None
+    primary_image_url: str | None = None
+    starting_price_paise: int | None = None
+    pricing_unit: str | None = None
+    category_details: dict[str, Any] = Field(default_factory=dict)
+
+
+class PublicServicePricingItem(BaseModel):
+    """Public pricing tier in minor units (paise)."""
+
+    id: str
+    pricing_label: str
+    unit_type: str
+    currency: str
+    base_amount_paise: int
+    tax_rate_bps: int
+
+
+class PublicReviewItem(BaseModel):
+    """Published customer review (never fabricated)."""
+
+    id: str
+    rating: int
+    title: str | None = None
+    comment: str | None = None
+    created_at: datetime
+
+
+class PublicServiceDetail(PublicServiceSummary):
+    """Detailed category-aware public service view."""
+
+    description: str | None = None
+    images: list[PublicImageItem] = Field(default_factory=list)
+    pricing: list[PublicServicePricingItem] = Field(default_factory=list)
+    amenities: list[dict[str, str | None]] = Field(default_factory=list)
+    reviews: list[PublicReviewItem] = Field(default_factory=list)
+    related_services: list[PublicServiceSummary] = Field(default_factory=list)
+    nearby_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
+    booking_status_notice: str = (
+        "Online availability checks and bookings launch in Phase 7. This page displays verified Phase 3 service information."
+    )
+
+
+class PublicBusinessDetail(PublicBusinessSummary):
+    """Detailed public business profile (excludes private verification documents)."""
+
+    contact_email: str | None = None
+    contact_phone: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    services: list[PublicServiceSummary] = Field(default_factory=list)
+    reviews: list[PublicReviewItem] = Field(default_factory=list)
+
+
+class PublicCultureItem(BaseModel):
+    """Published Karnataka culture, heritage, craft, or cuisine item."""
+
+    id: str
+    slug: str
+    title: str
+    title_kn: str | None = None
+    category: str
+    region: str
+    district_name: str | None = None
+    district_slug: str | None = None
+    summary: str
+    summary_kn: str | None = None
+    content: str
+    content_kn: str | None = None
+    image_url: str | None = None
+    image_attribution: str | None = None
+    source_reference: str | None = None
+    is_featured: bool = False
+
+
+class PublicEventItem(BaseModel):
+    """Published Karnataka cultural festival or event."""
+
+    id: str
+    slug: str
+    title: str
+    title_kn: str | None = None
+    event_type: str
+    description: str
+    description_kn: str | None = None
+    district_name: str | None = None
+    district_slug: str | None = None
+    venue: str
+    start_date: date | None = None
+    end_date: date | None = None
+    dates_confirmed: bool = False
+    date_note: str | None = None
+    image_url: str | None = None
+    image_attribution: str | None = None
+    source_reference: str | None = None
+    is_featured: bool = False
+
+
+class PublicDistrictDetail(PublicDistrictSummary):
+    """Detailed Karnataka district page payload."""
+
+    historical_background: str | None = None
+    geographical_info: str | None = None
+    culture_summary: str | None = None
+    traditional_food: str | None = None
+    local_handicrafts: str | None = None
+    source_reference: str | None = None
+    taluks: list[PublicTalukItem] = Field(default_factory=list)
+    destinations: list[PublicDestinationSummary] = Field(default_factory=list)
+    businesses: list[PublicBusinessSummary] = Field(default_factory=list)
+    culture_highlights: list[PublicCultureItem] = Field(default_factory=list)
+    events: list[PublicEventItem] = Field(default_factory=list)
+    available_categories: list[PublicCategoryItem] = Field(default_factory=list)
+
+
+class PublicCategoryDetail(BaseModel):
+    """Category page payload with filtered services."""
+
+    category: PublicCategoryItem
+    services: PaginatedData[PublicServiceSummary]
+
+
+class PublicSearchResultItem(BaseModel):
+    """Unified public search hit."""
+
+    entity_type: Literal["district", "destination", "service", "business", "culture", "event"]
+    id: str
+    slug: str
+    title: str
+    title_kn: str | None = None
+    subtitle: str | None = None
+    district_name: str | None = None
+    category: str | None = None
+    image_url: str | None = None
+    href: str
+
+
+class PublicSearchSuggestion(BaseModel):
+    """Autocomplete suggestion item."""
+
+    entity_type: Literal["district", "destination", "service", "business", "culture", "event"]
+    label: str
+    label_kn: str | None = None
+    href: str
+    subtitle: str | None = None
+
+
+class PublicMapMarker(BaseModel):
+    """Verified map coordinate marker for destinations or approved businesses."""
+
+    marker_type: Literal["destination", "business"]
+    id: str
+    slug: str
+    title: str
+    title_kn: str | None = None
+    district_name: str | None = None
+    district_slug: str | None = None
+    category: str | None = None
+    latitude: float
+    longitude: float
+    href: str
+
+
+class PublicHomeData(BaseModel):
+    """Aggregated Phase 3 homepage payload from Supabase."""
+
+    categories: list[PublicCategoryItem]
+    featured_districts: list[PublicDistrictSummary]
+    featured_destinations: list[PublicDestinationSummary]
+    featured_businesses: list[PublicBusinessSummary]
+    featured_culture: list[PublicCultureItem]
+    featured_events: list[PublicEventItem]
+
+
+class ContactInquiryRequest(BaseModel):
+    """Validated public contact submission with honeypot spam guard."""
+
+    sender_name: str = Field(min_length=2, max_length=120)
+    sender_email: EmailStr
+    subject: str = Field(min_length=3, max_length=160)
+    message: str = Field(min_length=10, max_length=2000)
+    website: str | None = Field(default=None, max_length=200)
+
+
+class ContactInquiryResponse(BaseModel):
+    """Sanitized confirmation after persisting inquiry."""
+
+    inquiry_ref: str
+    status: Literal["received"]
+    message: str

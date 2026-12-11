@@ -10,6 +10,7 @@ export interface EmptyStateProps {
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  action?: React.ReactNode;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export function EmptyState({
   description,
   actionLabel,
   onAction,
+  action,
   className,
 }: EmptyStateProps) {
   return (
@@ -33,7 +35,8 @@ export function EmptyState({
       </div>
       <h3 className="text-base font-bold text-ink">{title}</h3>
       <p className="mt-1.5 max-w-md text-sm text-secondary-ink">{description}</p>
-      {actionLabel && onAction && (
+      {action ? <div className="mt-4">{action}</div> : null}
+      {!action && actionLabel && onAction && (
         <Button variant="secondary" size="sm" onClick={onAction} className="mt-4">
           {actionLabel}
         </Button>

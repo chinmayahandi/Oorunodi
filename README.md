@@ -3,7 +3,7 @@
 **Tagline:** Explore Local. Discover More.  
 **Initial Geographical Scope:** Karnataka, India  
 **Developer:** Chinmaya Handi  
-**Current Status:** Phase 2 of 10 — Database, Cloud Storage & Authentication
+**Current Status:** Phase 3 of 10 — Public Website & Karnataka Tourism Discovery
 
 ---
 
@@ -12,16 +12,17 @@
 OoruNodi connects travelers across Karnataka with verified local stays, tourist guides, cultural activities, local cuisine, adventure operators, transportation, handicrafts, and rural tourism experiences.
 
 - **Phase 1 (Complete):** Monorepo setup, Karnataka-inspired UI/UX design system, preserved Karnataka map branding, responsive layouts, reusable UI component library, FastAPI v1 foundation, and live health check integration.
-- **Phase 2 (Complete — Local Implementation):** Normalized 49-table Supabase PostgreSQL schema & migrations, Row Level Security (RLS), Supabase Auth + SSR session management, Tourist/Business Owner/Admin (MFA-enforced) portals, Cloudinary media & private `authenticated` document storage, RBAC APIs, security tests, and architecture documentation ([docs/phase-2-architecture.md](docs/phase-2-architecture.md)).
+- **Phase 2 (Complete):** Normalized Supabase PostgreSQL schema & migrations, Row Level Security (RLS), Supabase Auth + SSR session management (`ES256` JWKS verification), Tourist/Business Owner/Admin (MFA-enforced) portals, Cloudinary media & private `authenticated` document storage, RBAC APIs, and architecture documentation ([docs/phase-2-architecture.md](docs/phase-2-architecture.md)).
+- **Phase 3 (Complete):** Public Karnataka tourism website (Homepage, 31-district Explore Karnataka directory, pilot destinations including Mysuru, Hampi inside Vijayanagara district, and Kodagu, 8 independent service category pages, verified business directory, Culture & Heritage, Festivals & Events with Asia/Kolkata timezone formatting, global English/Kannada search, interactive Leaflet/OpenStreetMap view, About/Contact/FAQ/Privacy/Terms, SEO `sitemap.xml` & `robots.txt`), 22 public FastAPI read endpoints + contact inquiry API, and Cloudinary public visuals ([docs/PHASE_3_IMPLEMENTATION_REPORT.md](docs/PHASE_3_IMPLEMENTATION_REPORT.md)).
 
-> **Scope Note:** Full business category onboarding forms, service publishing workflows, booking engine, Razorpay checkout, QR tickets, and AI trip planning belong to Phases 3+.
+> **Scope Note:** Full business category onboarding forms (Phase 4), service publishing workflows (Phase 5), booking engine, Razorpay checkout & QR tickets (Phase 7), and AI trip planning (Phase 8) belong to later phases.
 
 ---
 
 ## Technology Stack
 
-- **Frontend:** Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Radix UI primitives, Lucide React, `@supabase/ssr`, `@supabase/supabase-js`, Vitest, React Testing Library
-- **Backend:** FastAPI, Uvicorn, Pydantic v2, Pydantic Settings, `supabase`, `cloudinary`, `pyjwt[crypto]`, `python-multipart`, Pytest, HTTPX
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, Radix UI primitives, Lucide React, Leaflet (OpenStreetMap), `@supabase/ssr`, `@supabase/supabase-js`, Vitest, React Testing Library
+- **Backend:** FastAPI, Uvicorn, Pydantic v2, Pydantic Settings, `supabase`, `cloudinary`, `pyjwt[crypto]`, `email-validator`, `python-multipart`, Pytest, HTTPX
 - **Database & Storage:** Supabase PostgreSQL (RLS + SQL migrations) and Cloudinary (public optimized media + private `authenticated` business verification documents)
 
 ---
@@ -105,8 +106,9 @@ copy .env.example .env.local
 pnpm run dev
 ```
 
-### 3. Supabase Migrations & Admin Provisioning
-See [docs/phase-2-architecture.md](docs/phase-2-architecture.md) for SQL migration execution order, RLS verification, and one-time server-side administrator provisioning (`backend/scripts/provision_admin.py`).
+### 3. Supabase Migrations, Phase 3 Content Seed & Admin Provisioning
+- Apply ordered SQL migrations in `supabase/migrations/` (including `202612110010_phase3_public_tourism_content.sql`) followed by `supabase/seed.sql` and `supabase/seed_phase3_karnataka.sql` in the Supabase SQL Editor.
+- See [docs/phase-2-architecture.md](docs/phase-2-architecture.md) for RLS verification and one-time server-side administrator provisioning (`backend/scripts/provision_admin.py`).
 
 ---
 
@@ -116,6 +118,14 @@ See [docs/phase-2-architecture.md](docs/phase-2-architecture.md) for SQL migrati
 | --- | --- | --- | --- |
 | `GET` | `/` | Public | Root API metadata |
 | `GET` | `/health`, `/api/v1/health` | Public | Safe service & integration readiness check |
+| `GET` | `/api/v1/public/home` | Public | Homepage curated categories, pilot districts, destinations, culture & events |
+| `GET` | `/api/v1/public/states`, `/districts`, `/districts/{slug}` | Public | Karnataka state & 31-district master directory and detail views |
+| `GET` | `/api/v1/public/taluks`, `/destinations`, `/destinations/{slug}` | Public | Geographical hierarchy & verified destination details |
+| `GET` | `/api/v1/public/categories`, `/categories/{slug}`, `/services`, `/services/{slug}` | Public | 8 service categories & published verified service previews |
+| `GET` | `/api/v1/public/businesses`, `/businesses/{slug}`, `/businesses/{slug}/services` | Public | Verified & published local business directory |
+| `GET` | `/api/v1/public/culture`, `/events`, `/events/{slug}` | Public | Regional Karnataka culture highlights & festivals |
+| `GET` | `/api/v1/public/search`, `/search/suggestions`, `/map/locations` | Public | Bilingual public search, autocomplete & Leaflet map coordinates |
+| `POST` | `/api/v1/public/contact` | Public (Rate-limited) | Server-persisted public inquiry submission |
 | `GET` | `/api/v1/auth/me`, `/api/v1/auth/session` | Authenticated | Verified user identity, DB roles & AAL |
 | `GET`, `PATCH` | `/api/v1/users/me` | Authenticated | Read/update safe profile & language fields |
 | `GET`, `PATCH` | `/api/v1/tourists/me` | Tourist | Read/update tourist profile metadata |
