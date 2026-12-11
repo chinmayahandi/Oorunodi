@@ -85,16 +85,6 @@ export default async function CultureAndHeritagePage({
   const meta = cultureData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
   const districts = districtsData?.items ?? [];
 
-  const buildPageHref = (targetPage: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (category) params.set("category", category);
-    if (region) params.set("region", region);
-    if (district) params.set("district", district);
-    params.set("page", String(targetPage));
-    return `/culture?${params.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-10">
@@ -108,7 +98,6 @@ export default async function CultureAndHeritagePage({
           <SectionHeading
             eyebrow="Living Heritage of Karnataka"
             title="Culture, Heritage & Traditional Food"
-            titleKn="ಕರ್ನಾಟಕದ ಸಂಸ್ಕೃತಿ, ಪರಂಪರೆ ಮತ್ತು ಆಹಾರ"
             description="Discover the folk arts, classical monuments, weaving clusters, handicrafts, and culinary traditions across Karnataka's distinct cultural regions."
           />
         </div>
@@ -243,11 +232,6 @@ export default async function CultureAndHeritagePage({
                         <Badge variant="gold">{item.region}</Badge>
                       </div>
                       <CardTitle className="mt-1 text-lg">{item.title}</CardTitle>
-                      {item.title_kn && (
-                        <p lang="kn" className="font-kannada text-xs font-semibold text-forest">
-                          {item.title_kn}
-                        </p>
-                      )}
                     </CardHeader>
                     <CardContent className="space-y-2 text-sm leading-relaxed text-secondary-ink">
                       <p>{item.content}</p>
@@ -265,7 +249,8 @@ export default async function CultureAndHeritagePage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath="/culture"
+              queryParams={{ q, category, region, district }}
             />
           </>
         ) : (

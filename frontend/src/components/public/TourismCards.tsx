@@ -21,12 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { useLocale } from "@/hooks/use-locale";
-import {
-  formatEventDateAsiaKolkata,
-  formatPaiseToInr,
-  pickLocalizedText,
-} from "@/lib/i18n";
+import { formatEventDateAsiaKolkata, formatPaiseToInr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type {
   PublicBusinessSummary,
@@ -50,9 +45,8 @@ const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>
 };
 
 export function PublicDistrictCard({ district }: { district: PublicDistrictSummary }) {
-  const { locale } = useLocale();
-  const title = pickLocalizedText(locale, district.name, district.name_kn);
-  const overview = pickLocalizedText(locale, district.overview, district.overview_kn);
+  const title = district.name;
+  const overview = district.overview;
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-md">
@@ -72,11 +66,6 @@ export function PublicDistrictCard({ district }: { district: PublicDistrictSumma
             </Badge>
             <div>
               <p className="font-display text-xl font-bold">{district.name}</p>
-              {district.name_kn && (
-                <p lang="kn" className="font-kannada text-sm text-gold">
-                  {district.name_kn}
-                </p>
-              )}
             </div>
           </div>
         )}
@@ -91,15 +80,8 @@ export function PublicDistrictCard({ district }: { district: PublicDistrictSumma
 
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="text-lg">{title}</CardTitle>
-            {locale === "en" && district.name_kn && (
-              <p lang="kn" className="font-kannada text-xs font-semibold text-forest">
-                {district.name_kn}
-              </p>
-            )}
-          </div>
-          {district.is_featured && <Badge variant="gold">Pilot District</Badge>}
+          <CardTitle className="text-lg">{title}</CardTitle>
+          {district.is_featured && <Badge variant="gold">Featured District</Badge>}
         </div>
       </CardHeader>
 
@@ -140,9 +122,8 @@ export function PublicDestinationCard({
 }: {
   destination: PublicDestinationSummary;
 }) {
-  const { locale } = useLocale();
-  const title = pickLocalizedText(locale, destination.name, destination.name_kn);
-  const desc = pickLocalizedText(locale, destination.description, destination.description_kn);
+  const title = destination.name;
+  const desc = destination.description;
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-md">
@@ -163,11 +144,6 @@ export function PublicDestinationCard({
             </span>
             <div>
               <p className="font-display text-xl font-bold">{destination.name}</p>
-              {destination.name_kn && (
-                <p lang="kn" className="font-kannada text-sm text-gold">
-                  {destination.name_kn}
-                </p>
-              )}
             </div>
           </div>
         )}
@@ -183,14 +159,7 @@ export function PublicDestinationCard({
 
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="text-lg">{title}</CardTitle>
-            {locale === "en" && destination.name_kn && (
-              <p lang="kn" className="font-kannada text-xs font-semibold text-forest">
-                {destination.name_kn}
-              </p>
-            )}
-          </div>
+          <CardTitle className="text-lg">{title}</CardTitle>
           {destination.tourism_types[0] && (
             <Badge variant="forest" className="capitalize">
               {destination.tourism_types[0]}
@@ -222,7 +191,6 @@ export function PublicDestinationCard({
 }
 
 export function PublicCategoryCard({ category }: { category: PublicCategoryItem }) {
-  const { locale } = useLocale();
   const Icon = CATEGORY_ICONS[category.icon_name] ?? Compass;
 
   return (
@@ -233,19 +201,12 @@ export function PublicCategoryCard({ category }: { category: PublicCategoryItem 
             <Icon className="size-5" aria-hidden="true" />
           </div>
           <Badge variant={category.published_service_count > 0 ? "forest" : "neutral"}>
-            {category.published_service_count} service
+            {category.published_service_count} listing
             {category.published_service_count === 1 ? "" : "s"}
           </Badge>
         </div>
 
-        <h3 className="mt-4 text-base font-bold text-ink">
-          {pickLocalizedText(locale, category.name, category.name_kn)}
-        </h3>
-        {locale === "en" && (
-          <p lang="kn" className="font-kannada mt-0.5 text-xs font-semibold text-forest">
-            {category.name_kn}
-          </p>
-        )}
+        <h3 className="mt-4 text-base font-bold text-ink">{category.name}</h3>
         <p className="mt-2 text-sm leading-relaxed text-secondary-ink">{category.description}</p>
       </CardContent>
       <CardFooter className="py-3.5">
@@ -383,7 +344,6 @@ export function PublicServiceCard({ service }: { service: PublicServiceSummary }
 }
 
 export function PublicCultureCard({ item }: { item: PublicCultureItem }) {
-  const { locale } = useLocale();
   return (
     <Card id={item.slug} className="flex h-full flex-col overflow-hidden scroll-mt-24">
       {item.image_url && (
@@ -404,19 +364,10 @@ export function PublicCultureCard({ item }: { item: PublicCultureItem }) {
           </Badge>
           <Badge variant="neutral">{item.region}</Badge>
         </div>
-        <CardTitle className="mt-1 text-lg">
-          {pickLocalizedText(locale, item.title, item.title_kn)}
-        </CardTitle>
-        {locale === "en" && item.title_kn && (
-          <p lang="kn" className="font-kannada text-xs font-semibold text-forest">
-            {item.title_kn}
-          </p>
-        )}
+        <CardTitle className="mt-1 text-lg">{item.title}</CardTitle>
       </CardHeader>
       <CardContent className="flex-1 space-y-2">
-        <p className="text-sm leading-relaxed text-secondary-ink">
-          {pickLocalizedText(locale, item.summary, item.summary_kn)}
-        </p>
+        <p className="text-sm leading-relaxed text-secondary-ink">{item.summary}</p>
       </CardContent>
       <CardFooter className="text-xs text-secondary-ink">
         <span>{item.district_name ? `Related: ${item.district_name}` : item.region}</span>
@@ -434,7 +385,6 @@ export function PublicCultureCard({ item }: { item: PublicCultureItem }) {
 }
 
 export function PublicEventCard({ event }: { event: PublicEventItem }) {
-  const { locale } = useLocale();
   const dateLabel = formatEventDateAsiaKolkata(
     event.start_date,
     event.dates_confirmed,
@@ -463,14 +413,10 @@ export function PublicEventCard({ event }: { event: PublicEventItem }) {
             {event.dates_confirmed ? "Confirmed Date" : "Dates TBA"}
           </Badge>
         </div>
-        <CardTitle className="mt-1 text-lg">
-          {pickLocalizedText(locale, event.title, event.title_kn)}
-        </CardTitle>
+        <CardTitle className="mt-1 text-lg">{event.title}</CardTitle>
       </CardHeader>
       <CardContent className="flex-1 space-y-2">
-        <p className="line-clamp-3 text-sm text-secondary-ink">
-          {pickLocalizedText(locale, event.description, event.description_kn)}
-        </p>
+        <p className="line-clamp-3 text-sm text-secondary-ink">{event.description}</p>
         <p className="inline-flex items-start gap-1.5 text-xs font-medium text-ink">
           <Calendar className="mt-0.5 size-3.5 shrink-0 text-forest" />
           <span>{dateLabel}</span>
@@ -493,42 +439,64 @@ export function PublicEventCard({ event }: { event: PublicEventItem }) {
   );
 }
 
+export interface PaginationLinksProps {
+  page: number;
+  totalPages: number;
+  basePath: string;
+  queryParams?: Record<string, string | number | boolean | undefined | null>;
+  pageParam?: string;
+  className?: string;
+}
+
 export function PaginationLinks({
   page,
   totalPages,
-  buildHref,
+  basePath,
+  queryParams,
+  pageParam = "page",
   className,
-}: {
-  page: number;
-  totalPages: number;
-  buildHref: (targetPage: number) => string;
-  className?: string;
-}) {
-  if (totalPages <= 1) return null;
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+}: PaginationLinksProps) {
+  if (!Number.isFinite(totalPages) || totalPages <= 1) return null;
+  const safeTotal = Math.max(1, Math.trunc(totalPages));
+  const currentPage = Math.min(Math.max(1, Math.trunc(page) || 1), safeTotal);
+  const pages = Array.from({ length: safeTotal }, (_, i) => i + 1);
+
+  const buildPageUrl = (targetPage: number): string => {
+    const params = new URLSearchParams();
+    if (queryParams) {
+      for (const [key, val] of Object.entries(queryParams)) {
+        if (val !== undefined && val !== null && String(val).trim() !== "") {
+          params.set(key, String(val));
+        }
+      }
+    }
+    params.set(pageParam, String(targetPage));
+    const qs = params.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+  };
 
   return (
     <nav aria-label="Pagination" className={cn("flex flex-wrap items-center justify-between gap-3", className)}>
       <p className="text-xs font-medium text-secondary-ink">
-        Page <span className="font-bold text-ink">{page}</span> of{" "}
-        <span className="font-bold text-ink">{totalPages}</span>
+        Page <span className="font-bold text-ink">{currentPage}</span> of{" "}
+        <span className="font-bold text-ink">{safeTotal}</span>
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
-        {page > 1 && (
+        {currentPage > 1 && (
           <Button variant="secondary" size="sm" asChild>
-            <Link href={buildHref(page - 1)}>Previous</Link>
+            <Link href={buildPageUrl(currentPage - 1)}>Previous</Link>
           </Button>
         )}
         {pages.map((p) => (
-          <Button key={p} variant={p === page ? "primary" : "ghost"} size="sm" asChild>
-            <Link href={buildHref(p)} aria-current={p === page ? "page" : undefined}>
+          <Button key={p} variant={p === currentPage ? "primary" : "ghost"} size="sm" asChild>
+            <Link href={buildPageUrl(p)} aria-current={p === currentPage ? "page" : undefined}>
               {p}
             </Link>
           </Button>
         ))}
-        {page < totalPages && (
+        {currentPage < safeTotal && (
           <Button variant="secondary" size="sm" asChild>
-            <Link href={buildHref(page + 1)}>Next</Link>
+            <Link href={buildPageUrl(currentPage + 1)}>Next</Link>
           </Button>
         )}
       </div>

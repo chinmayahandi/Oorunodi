@@ -21,7 +21,6 @@ const SIZE_MAP = {
 
 export function OoruNodiBrand({
   size = "md",
-  showKannada = true,
   showTagline = false,
   href = "/",
   inverted = false,
@@ -57,18 +56,6 @@ export function OoruNodiBrand({
           >
             {BRANDING.name}
           </span>
-          {showKannada && (
-            <span
-              lang="kn"
-              className={cn(
-                "font-kannada hidden font-semibold min-[380px]:inline",
-                dims.subClass,
-                inverted ? "text-gold" : "text-forest"
-              )}
-            >
-              {BRANDING.kannadaName}
-            </span>
-          )}
         </span>
         {showTagline && (
           <span
@@ -91,7 +78,7 @@ export function OoruNodiBrand({
     <Link
       href={href}
       className="inline-flex rounded-xl transition-opacity hover:opacity-90"
-      aria-label={`${BRANDING.name} — ${BRANDING.kannadaName}`}
+      aria-label={`${BRANDING.name} — ${BRANDING.tagline}`}
     >
       {content}
     </Link>

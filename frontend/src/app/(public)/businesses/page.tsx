@@ -46,16 +46,6 @@ export default async function BusinessesDirectoryPage({
   const items = bizData?.items ?? [];
   const meta = bizData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
 
-  const buildPageHref = (targetPage: number) => {
-    const p = new URLSearchParams();
-    if (q) p.set("q", q);
-    if (district) p.set("district", district);
-    if (category) p.set("category", category);
-    if (minRating) p.set("min_rating", minRating);
-    p.set("page", String(targetPage));
-    return `/businesses?${p.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-8">
@@ -65,8 +55,7 @@ export default async function BusinessesDirectoryPage({
             <SectionHeading
               eyebrow="Approved & Published Only"
               title="Local Tourism Business Directory"
-              titleKn="ಪರಿಶೀಲಿಸಿದ ಸ್ಥಳೀಯ ಪ್ರವಾಸಿ ಉದ್ಯಮಗಳು"
-              description="Only businesses with approved verification and active publication status appear here. Unverified or draft records remain private."
+              description="Only businesses with approved verification and active publication status appear here. Unverified or draft listings remain private."
             />
             <Button variant="primary" size="sm" asChild>
               <Link href="/register/business">Register Your Business</Link>
@@ -145,14 +134,15 @@ export default async function BusinessesDirectoryPage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath="/businesses"
+              queryParams={{ q, district, category, min_rating: minRating }}
             />
           </>
         ) : (
           <div className="space-y-4">
             <EmptyState
               title="No approved local businesses published yet"
-              description="OoruNodi strictly enforces verification before listing businesses publicly. Business onboarding and administrator approval launch in Phase 4."
+              description="OoruNodi strictly verifies local tourism providers before listing them publicly. Partner applications are currently open."
             />
             <div className="flex justify-center">
               <Button variant="primary" size="md" asChild>

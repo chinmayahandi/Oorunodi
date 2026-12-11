@@ -12,14 +12,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useLocale } from "@/hooks/use-locale";
 import { useToast } from "@/hooks/use-toast";
 import {
   evaluatePasswordStrength,
@@ -39,7 +31,6 @@ export interface RoleRegistrationFormProps {
 
 export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
   const router = useRouter();
-  const { locale } = useLocale();
   const { toast } = useToast();
 
   const isBusiness = role === "business_owner";
@@ -49,7 +40,7 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [preferredLanguage, setPreferredLanguage] = useState<"en" | "kn">(locale);
+  const preferredLanguage = "en" as const;
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -172,8 +163,8 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
         errorText={fieldErrors.phone}
         helperText={
           isBusiness
-            ? "Required for verified business contact in later onboarding."
-            : "Optional — used for booking updates in Phase 3."
+            ? "Required for verified business contact during partner verification."
+            : "Optional — used for booking and trip notifications."
         }
         required={isBusiness}
         autoComplete="tel"
@@ -202,22 +193,6 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
         autoComplete="new-password"
       />
 
-      <div className="space-y-1.5">
-        <Label htmlFor="preferred-language-select">Preferred Language</Label>
-        <Select
-          value={preferredLanguage}
-          onValueChange={(val) => setPreferredLanguage(val === "kn" ? "kn" : "en")}
-        >
-          <SelectTrigger id="preferred-language-select" aria-label="Preferred language">
-            <SelectValue placeholder="Choose language" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="en">English (EN)</SelectItem>
-            <SelectItem value="kn">ಕನ್ನಡ (Kannada)</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
       <div className="space-y-1">
         <div className="flex items-start gap-2.5 pt-1">
           <Checkbox
@@ -237,8 +212,8 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
 
       {isBusiness && (
         <div className="rounded-xl border border-sunset/30 bg-sunset/8 p-3 text-xs leading-relaxed text-ink">
-          <strong>Note:</strong> Business owner account signup does not verify or publish a
-          business automatically. Category registration and verification documents launch in Phase 4.
+          <strong>Note:</strong> Creating a business owner account starts your partner profile.
+          Public listings require business verification approval before going live.
         </div>
       )}
 

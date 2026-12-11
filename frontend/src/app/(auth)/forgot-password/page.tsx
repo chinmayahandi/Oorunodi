@@ -49,7 +49,6 @@ export default function ForgotPasswordPage() {
     <AuthCardLayout
       badge={<Badge variant="coastal">Password Recovery</Badge>}
       title="Forgot your password?"
-      titleKn="ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರುವಿರಾ?"
       subtitle="Enter your account email and we will send password recovery instructions if an account is registered."
     >
       <div className="space-y-4">
@@ -62,7 +61,7 @@ export default function ForgotPasswordPage() {
               <p className="font-semibold">Recovery instructions processed</p>
               <p className="mt-0.5 text-secondary-ink">
                 If an OoruNodi account exists for this email address, a password reset link has
-                been issued. Check your inbox or configured Supabase SMTP logs.
+                been sent to your inbox. Check your email or spam folder shortly.
               </p>
             </div>
           </div>

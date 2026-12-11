@@ -10,8 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BRANDING } from "@/constants/branding";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
-import { useLocale } from "@/hooks/use-locale";
-import { DICTIONARY } from "@/lib/i18n";
 import type { PublicDistrictSummary } from "@/types/public";
 
 export function HomeHeroSection({
@@ -20,8 +18,6 @@ export function HomeHeroSection({
   districts: readonly PublicDistrictSummary[];
 }) {
   const router = useRouter();
-  const { locale } = useLocale();
-  const dict = DICTIONARY[locale];
 
   const [query, setQuery] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState("");
@@ -48,19 +44,20 @@ export function HomeHeroSection({
               <Badge variant="forest">Karnataka, India</Badge>
               <Badge variant="gold">
                 <MapPin className="size-3" />
-                Pilot: Mysuru · Hampi (Vijayanagara) · Kodagu
+                Featured: Mysuru · Hampi (Vijayanagara) · Kodagu
               </Badge>
             </div>
 
             <div className="space-y-3">
-              <p lang="kn" className="font-kannada text-base font-bold text-forest sm:text-lg">
-                {BRANDING.kannadaName} — {BRANDING.tagline}
+              <p className="text-sm font-bold tracking-wide text-forest uppercase">
+                {BRANDING.tagline}
               </p>
               <h1 className="font-display text-3xl leading-[1.12] font-bold tracking-tight text-ink sm:text-5xl">
-                {dict.home.heroTitle}
+                Discover Authentic Local Karnataka
               </h1>
               <p className="max-w-2xl text-base leading-relaxed text-secondary-ink sm:text-lg">
-                {dict.home.heroSubtitle}
+                Explore verified local stays, heritage storytellers, traditional crafts, regional
+                cuisine, and cultural festivals across Karnataka&apos;s 31 districts.
               </p>
             </div>
 
@@ -147,7 +144,7 @@ export function HomeHeroSection({
                 </div>
 
                 <Button type="submit" variant="primary" size="md">
-                  {dict.home.exploreButton}
+                  Explore Karnataka
                   <ArrowRight className="size-4" />
                 </Button>
               </div>

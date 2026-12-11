@@ -46,10 +46,9 @@ export default async function InteractiveMapPage({
             ]}
           />
           <SectionHeading
-            eyebrow="OpenStreetMap & Leaflet"
+            eyebrow="Karnataka Tourism Map"
             title="Interactive Karnataka Tourism Map"
-            titleKn="ಕರ್ನಾಟಕ ಪ್ರವಾಸಿ ನಕ್ಷೆ"
-            description="View verified destination coordinates and approved local businesses. Advanced route planning and AI itineraries belong to Phase 8."
+            description="Explore verified destination coordinates and approved local businesses across Karnataka districts."
           />
         </div>
 
@@ -108,11 +107,6 @@ export default async function InteractiveMapPage({
                         {marker.marker_type === "destination" ? "Destination" : "Verified Business"}
                       </Badge>
                       <h3 className="text-sm font-bold text-ink">{marker.title}</h3>
-                      {marker.title_kn && (
-                        <p lang="kn" className="font-kannada text-xs text-forest">
-                          {marker.title_kn}
-                        </p>
-                      )}
                       <p className="inline-flex items-center gap-1 text-xs text-secondary-ink">
                         <MapPin className="size-3" />
                         {marker.district_name ?? "Karnataka"} ({marker.latitude.toFixed(4)},{" "}

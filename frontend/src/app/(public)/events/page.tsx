@@ -46,16 +46,6 @@ export default async function EventsDirectoryPage({
   const meta = eventsData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
   const districts = districtsData?.items ?? [];
 
-  const buildPageHref = (targetPage: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (district) params.set("district", district);
-    if (eventType) params.set("event_type", eventType);
-    if (timeframe) params.set("timeframe", timeframe);
-    params.set("page", String(targetPage));
-    return `/events?${params.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-8">
@@ -67,10 +57,9 @@ export default async function EventsDirectoryPage({
             ]}
           />
           <SectionHeading
-            eyebrow="Asia/Kolkata Schedule"
+            eyebrow="Karnataka Calendar (IST)"
             title="Festivals & Cultural Events"
-            titleKn="ಕರ್ನಾಟಕದ ಉತ್ಸವಗಳು ಮತ್ತು ಸಾಂಸ್ಕೃತಿಕ ಕಾರ್ಯಕ್ರಮಗಳು"
-            description="Only confirmed event dates are shown as confirmed. Annual festivals awaiting official calendar announcements are transparently marked Dates TBA."
+            description="Only confirmed event dates are shown as confirmed. Annual festivals awaiting official calendar announcements are marked Dates TBA."
           />
         </div>
 
@@ -171,7 +160,8 @@ export default async function EventsDirectoryPage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath="/events"
+              queryParams={{ q, district, event_type: eventType, timeframe }}
             />
           </>
         ) : (

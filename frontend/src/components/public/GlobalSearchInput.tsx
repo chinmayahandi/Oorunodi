@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 
-import { useLocale } from "@/hooks/use-locale";
-import { pickLocalizedText } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { getSearchSuggestions } from "@/services/public.service";
 import type { PublicSearchSuggestion } from "@/types/public";
@@ -25,7 +23,6 @@ export function GlobalSearchInput({
   className,
 }: GlobalSearchInputProps) {
   const router = useRouter();
-  const { locale } = useLocale();
   const [query, setQuery] = useState(initialQuery);
   const [suggestions, setSuggestions] = useState<PublicSearchSuggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -91,12 +88,7 @@ export function GlobalSearchInput({
           onKeyDown={(e) => {
             if (e.key === "Escape") setOpen(false);
           }}
-          placeholder={
-            placeholder ??
-            (locale === "kn"
-              ? "ಜಿಲ್ಲೆಗಳು, ತಾಣಗಳು ಅಥವಾ ಸೇವೆಗಳನ್ನು ಹುಡುಕಿ..."
-              : "Search districts, places, services...")
-          }
+          placeholder={placeholder ?? "Search districts, destinations, experiences..."}
           aria-label="Search Karnataka tourism"
           className="flex h-9 w-full rounded-xl border border-input bg-white py-1.5 pr-8 pl-9 text-xs text-ink placeholder:text-secondary-ink/75 transition-colors hover:border-forest/50 sm:text-sm"
         />
@@ -134,7 +126,7 @@ export function GlobalSearchInput({
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-ink sm:text-sm">
-                    {pickLocalizedText(locale, item.label, item.label_kn)}
+                    {item.label}
                   </p>
                   {item.subtitle && (
                     <p className="truncate text-[11px] text-secondary-ink">{item.subtitle}</p>

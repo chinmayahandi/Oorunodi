@@ -103,16 +103,11 @@ export default async function DistrictDetailPage({
               <div className="flex flex-wrap items-center gap-2">
                 {district.region && <Badge variant="forest">{district.region}</Badge>}
                 <Badge variant="neutral">Code: {district.code}</Badge>
-                {district.is_featured && <Badge variant="gold">Pilot District</Badge>}
+                {district.is_featured && <Badge variant="gold">Featured District</Badge>}
               </div>
               <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
                 {district.name} District
               </h1>
-              {district.name_kn && (
-                <p lang="kn" className="font-kannada text-lg font-semibold text-forest">
-                  {district.name_kn}
-                </p>
-              )}
               <p className="text-base leading-relaxed text-secondary-ink">
                 {district.overview || "District overview information is being expanded."}
               </p>
@@ -129,7 +124,7 @@ export default async function DistrictDetailPage({
                         href={`/destinations?district=${district.slug}&taluk_id=${t.id}`}
                         className="rounded-xl border border-border bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:bg-secondary"
                       >
-                        {t.name} {t.name_kn ? `(${t.name_kn})` : ""}
+                        {t.name}
                       </Link>
                     ))}
                   </div>
@@ -156,11 +151,6 @@ export default async function DistrictDetailPage({
                     </span>
                     <div>
                       <p className="font-display text-2xl font-bold">{district.name}</p>
-                      {district.name_kn && (
-                        <p lang="kn" className="font-kannada text-base text-gold">
-                          {district.name_kn}
-                        </p>
-                      )}
                     </div>
                   </div>
                 )}
@@ -269,7 +259,7 @@ export default async function DistrictDetailPage({
           ) : (
             <EmptyState
               title="No verified businesses published in this district yet"
-              description="Only approved local tourism businesses appear publicly. Partner onboarding opens in Phase 4."
+              description="Only approved local tourism businesses appear publicly. Verified partners in this district will appear here soon."
             />
           )}
         </section>

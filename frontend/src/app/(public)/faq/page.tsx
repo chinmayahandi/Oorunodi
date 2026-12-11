@@ -10,34 +10,34 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export const metadata: Metadata = {
   title: "Frequently Asked Questions — OoruNodi",
   description:
-    "Answers about exploring Karnataka on OoruNodi, business verification status, Kannada language support, and upcoming booking phases.",
+    "Answers about exploring Karnataka on OoruNodi, verified local businesses, district guides, and traveler reservations.",
   alternates: { canonical: "/faq" },
 };
 
 const FAQ_ITEMS = [
   {
-    q: "What is OoruNodi (ಊರು ನೋಡಿ)?",
-    a: "OoruNodi is a Smart Local Tourism Business Portal focused on Karnataka, India. It helps visitors discover destinations, regional heritage, and verified local tourism providers across eight service categories.",
+    q: "What is OoruNodi?",
+    a: "OoruNodi is a Smart Local Tourism Business Portal dedicated to Karnataka, India. It helps travelers discover authentic destinations, regional heritage, and verified local tourism providers across eight experience categories.",
   },
   {
-    q: "Why do I see fewer or zero local businesses in a category right now?",
-    a: "OoruNodi strictly publishes only businesses that have completed verification, approval, and publication checks. Unverified or onboarding-pending accounts are never shown in public search or listings. Business verification workflows roll out in Phase 4 and service publishing in Phase 5.",
+    q: "Why do some categories show fewer local businesses right now?",
+    a: "OoruNodi publishes only businesses that have completed identity and service verification checks. Unverified or pending partner accounts never appear in public listings or search results.",
   },
   {
     q: "Why is Hampi listed inside Vijayanagara district?",
-    a: "Following Karnataka's official administrative boundaries, Hampi lies within Vijayanagara district (created in 2021). OoruNodi maintains accurate district hierarchy rather than listing Hampi as a separate district.",
+    a: "Following Karnataka's official administrative boundaries, Hampi is located within Vijayanagara district (headquartered at Hosapete). OoruNodi preserves accurate district hierarchies across all 31 Karnataka districts.",
   },
   {
-    q: "Can I book a homestay, guide, or event ticket right now?",
-    a: "No. Online availability holds, booking confirmations, Razorpay payments, and QR tickets belong to Phase 7. In Phase 3, you can explore destinations, cultural guides, and published service previews.",
+    q: "Can I book a homestay, guide, or event ticket online today?",
+    a: "Direct online reservations and digital ticketing are launching soon. Today you can explore destinations, regional culture, event schedules, and verified provider previews.",
   },
   {
-    q: "How do local tourism owners join OoruNodi?",
-    a: "Homestay hosts, local guides, artisans, food providers, transport operators, and rural tourism organizers can create a Business Owner account via Register Your Business. After verifying email, they see their onboarding-ready dashboard.",
+    q: "How can local tourism business owners join OoruNodi?",
+    a: "Homestay hosts, local guides, artisans, food providers, transport operators, and rural tourism hosts can sign up through List Your Business. After verifying your email address, you can access your business portal and onboarding status.",
   },
   {
-    q: "Does OoruNodi support Kannada language?",
-    a: "Yes. Use the EN / ಕನ್ನಡ selector in the navigation bar to switch key labels and display Kannada names and descriptions wherever curated Kannada content is available, with clean English fallback otherwise.",
+    q: "Why are some festival dates shown as Dates TBA?",
+    a: "OoruNodi only displays confirmed dates when official schedules are published. Recurring annual festivals awaiting official calendar dates are transparently marked as Dates TBA.",
   },
 ];
 
@@ -55,8 +55,7 @@ export default function FaqPage() {
           <SectionHeading
             eyebrow="Help Center"
             title="Frequently Asked Questions"
-            titleKn="ಸಾಮಾನ್ಯ ಪ್ರಶ್ನೆಗಳು"
-            description="Clear answers on how OoruNodi verifies local businesses, manages Karnataka geographical data, and schedules upcoming booking features."
+            description="Helpful answers on exploring Karnataka destinations, understanding business verification, and partnering with OoruNodi."
           />
         </div>
 
@@ -75,7 +74,7 @@ export default function FaqPage() {
 
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white p-6">
           <p className="flex-1 text-sm text-secondary-ink">
-            Still have a question about Karnataka destinations or business onboarding?
+            Still have a question about Karnataka destinations or listing your business?
           </p>
           <Button variant="primary" asChild>
             <Link href="/contact">Contact OoruNodi</Link>

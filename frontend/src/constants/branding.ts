@@ -6,7 +6,6 @@ export const BRANDING = {
   industry: "Tourism and Travel Technology",
   regionScope: "Karnataka, India",
   developer: "Chinmaya Handi",
-  phase: "Phase 1 — Foundation & Design System",
   logo: {
     primarySrc: "/branding/oorunodi-logo-256.png",
     highResSrc: "/branding/oorunodi-logo-512.png",

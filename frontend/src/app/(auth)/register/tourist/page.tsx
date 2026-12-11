@@ -8,7 +8,6 @@ export default function TouristRegisterPage() {
       maxWidth="lg"
       badge={<Badge variant="forest">Tourist Registration</Badge>}
       title="Create a Tourist Account"
-      titleKn="ಪ್ರವಾಸಿ ಖಾತೆ ನೋಂದಣಿ"
       subtitle="Sign up to explore verified Karnataka local tourism stays, guides, culture, and regional cuisine."
     >
       <RoleRegistrationForm role="tourist" />

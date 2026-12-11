@@ -34,9 +34,9 @@ import { getPublicDistricts, getPublicHome } from "@/services/public.service";
 import type { PublicCategoryItem } from "@/types/public";
 
 export const metadata: Metadata = {
-  title: `${BRANDING.name} (${BRANDING.kannadaName}) — Discover the Real Karnataka`,
+  title: `${BRANDING.name} — Discover Authentic Local Karnataka`,
   description:
-    "Explore Karnataka districts, heritage destinations like Mysuru, Hampi, and Kodagu, eight tourism service categories, verified local businesses, culture, and festivals.",
+    "Explore Karnataka districts, heritage destinations including Mysuru, Hampi, and Kodagu, eight local tourism experiences, verified businesses, culture, and festivals.",
   alternates: {
     canonical: "/",
   },
@@ -44,42 +44,42 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-const WHY_CHOOSE_ITEMS = [
+const BENEFITS_OF_OORUNODI = [
   {
     icon: MapPin,
-    title: "Discover Local Destinations",
+    title: "Curated District & Destination Guides",
     description:
-      "Verified geographical hierarchy connecting Karnataka districts, taluks, villages, and heritage landmarks.",
+      "Navigate Karnataka accurately by official districts, taluks, and verified regional landmarks.",
   },
   {
     icon: Store,
-    title: "Support Local Entrepreneurs",
+    title: "Support Local Tourism Hosts",
     description:
-      "Empower homestay hosts, regional guides, folk artists, and artisans across rural and urban Karnataka.",
+      "Connect directly with homestay owners, local storytellers, folk artists, and village artisans.",
   },
   {
     icon: Landmark,
-    title: "Explore Karnataka's Culture",
+    title: "Celebrate Living Culture",
     description:
-      "Celebrate regional traditions from Mysuru Dasara and Yakshagana to Channapatna lacquerware and local cuisine.",
+      "Discover Mysuru Dasara, Yakshagana, Dollu Kunitha, Hampi monuments, Channapatna crafts, and regional food.",
   },
   {
     icon: ShieldCheck,
-    title: "Find Verified Tourism Businesses",
+    title: "Verified Partners Only",
     description:
-      "Only businesses approved through OoruNodi verification and active publication checks appear publicly.",
+      "Every listed business completes verification checks before appearing in public search or directories.",
   },
   {
     icon: Compass,
-    title: "Category-Specific Details",
+    title: "Tailored Experience Filters",
     description:
-      "Structured tourism taxonomy spanning stays, guides, culture, food, adventure, transport, crafts, and rural stays.",
+      "Compare stays, guided walks, food experiences, treks, transport, handicrafts, and rural visits effortlessly.",
   },
   {
     icon: Users,
-    title: "Prepared for Future Bookings",
+    title: "Built for Authentic Travel",
     description:
-      "Clear Phase 3 discovery experience engineered cleanly ahead of Phase 7 online booking and payment workflows.",
+      "Transparent seasonal timings, honest event calendars, and direct local discovery across Karnataka.",
   },
 ] as const;
 
@@ -96,7 +96,6 @@ export default async function HomePage() {
           id: c.id,
           slug: c.slug,
           name: c.name,
-          nameKn: undefined,
           name_kn: c.nameKn,
           description: c.description,
           icon_name: c.iconName,
@@ -115,7 +114,6 @@ export default async function HomePage() {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: BRANDING.name,
-    alternateName: BRANDING.kannadaName,
     url: env.appUrl,
     potentialAction: {
       "@type": "SearchAction",
@@ -131,22 +129,21 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* Section 1: Hero */}
+      {/* Sections 1 & 2: Hero + Destination & Service Search */}
       <HomeHeroSection districts={allDistricts} />
 
-      {/* Section 2: Explore by Service Category */}
+      {/* Section 3: Explore Local Experiences */}
       <section aria-labelledby="home-categories-heading">
         <Container className="space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
-              eyebrow="Eight Tourism Pillars"
-              title="Explore by Service Category"
-              titleKn="ಸೇವಾ ವಿಭಾಗದ ಮೂಲಕ ಕರ್ನಾಟಕವನ್ನು ಅನ್ವೇಷಿಸಿ"
-              description="Browse Karnataka's eight approved local tourism service categories with real published service counts."
+              eyebrow="Local Experiences"
+              title="Explore Local Experiences"
+              description="Browse eight local tourism categories across Karnataka, from homestays and heritage guides to traditional cuisine and crafts."
             />
             <Button variant="secondary" size="sm" asChild>
               <Link href="/categories">
-                All 8 Categories
+                All Experiences
                 <ArrowRight className="size-3.5" />
               </Link>
             </Button>
@@ -160,48 +157,14 @@ export default async function HomePage() {
         </Container>
       </section>
 
-      {/* Section 3: Explore Karnataka by District */}
-      <section aria-labelledby="home-districts-heading">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <SectionHeading
-              eyebrow="Pilot & State Districts"
-              title="Explore Karnataka by District"
-              titleKn="ಜಿಲ್ಲೆಗಳ ಮೂಲಕ ಕರ್ನಾಟಕವನ್ನು ಅನ್ವೇಷಿಸಿ"
-              description="Starting with Mysuru, Vijayanagara (home to Hampi), and Kodagu, alongside all 31 districts of Karnataka."
-            />
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/districts">
-                View All 31 Districts
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-          </div>
-
-          {featuredDistricts.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredDistricts.map((district) => (
-                <PublicDistrictCard key={district.id} district={district} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="District directory awaiting Phase 3 database seed"
-              description="Apply supabase/migrations/202612110010 and supabase/seed_phase3_karnataka.sql to display live Karnataka districts from Supabase."
-            />
-          )}
-        </Container>
-      </section>
-
-      {/* Section 4: Popular Tourist Destinations */}
+      {/* Section 4: Popular Destinations */}
       <section aria-labelledby="home-destinations-heading">
         <Container className="space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
-              eyebrow="Verified Highlights"
-              title="Popular Tourist Destinations"
-              titleKn="ಜನಪ್ರಿಯ ಪ್ರವಾಸಿ ತಾಣಗಳು"
-              description="Curated pilot destinations across Mysuru, Hampi (Vijayanagara), and Kodagu with verified geographic coordinates."
+              eyebrow="Top Highlights"
+              title="Popular Destinations"
+              description="Discover Mysuru, Hampi (Vijayanagara), Kodagu, and iconic heritage and nature sites across Karnataka."
             />
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" asChild>
@@ -224,26 +187,57 @@ export default async function HomePage() {
             </div>
           ) : (
             <EmptyState
-              title="No published destinations available yet"
-              description="Published destinations appear here automatically once seeded or published in Supabase."
+              title="Destinations are currently unavailable"
+              description="Check back shortly or browse our Karnataka districts directory."
             />
           )}
         </Container>
       </section>
 
-      {/* Section 5: Culture & Heritage */}
+      {/* Section 5: Explore Karnataka by District */}
+      <section aria-labelledby="home-districts-heading">
+        <Container className="space-y-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <SectionHeading
+              eyebrow="31 Karnataka Districts"
+              title="Explore Karnataka by District"
+              description="Browse featured regions including Mysuru, Vijayanagara (home to Hampi), and Kodagu alongside every district across Karnataka."
+            />
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/districts">
+                View All 31 Districts
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </Button>
+          </div>
+
+          {featuredDistricts.length > 0 ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {featuredDistricts.map((district) => (
+                <PublicDistrictCard key={district.id} district={district} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="District directory is temporarily unavailable"
+              description="Browse destinations or search directly while district listings refresh."
+            />
+          )}
+        </Container>
+      </section>
+
+      {/* Section 6: Culture & Heritage */}
       <section aria-labelledby="home-culture-heading" className="border-y border-border/70 bg-white/70 py-14">
         <Container className="space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
               eyebrow="Living Traditions"
-              title="Culture, Heritage & Regional Cuisine"
-              titleKn="ಕರ್ನಾಟಕದ ಸಂಸ್ಕೃತಿ, ಪರಂಪರೆ ಮತ್ತು ಕಲೆ"
-              description="From Mysuru Dasara, Yakshagana, Dollu Kunitha, and Kambala to Hampi stone heritage, Channapatna toys, silk weaving, and regional cuisine."
+              title="Culture and Heritage"
+              description="From Mysuru Dasara, Yakshagana, Dollu Kunitha, and Kambala to Hampi monuments, Channapatna toys, silk weaving, and regional cuisine."
             />
             <Button variant="secondary" size="sm" asChild>
               <Link href="/culture">
-                Explore All Culture
+                Explore Culture &amp; Heritage
                 <ArrowRight className="size-3.5" />
               </Link>
             </Button>
@@ -257,22 +251,21 @@ export default async function HomePage() {
             </div>
           ) : (
             <EmptyState
-              title="Cultural showcase awaiting database seed"
-              description="Verified Karnataka cultural records appear here once Phase 3 seed data is applied."
+              title="No cultural highlights available right now"
+              description="Visit the Culture & Heritage directory to explore regional traditions."
             />
           )}
         </Container>
       </section>
 
-      {/* Section 6: Featured Local Businesses */}
+      {/* Section 7: Verified Local Businesses */}
       <section aria-labelledby="home-businesses-heading">
         <Container className="space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
-              eyebrow="Verified Partners"
-              title="Featured Local Businesses"
-              titleKn="ಪರಿಶೀಲಿಸಿದ ಸ್ಥಳೀಯ ಪ್ರವಾಸಿ ಉದ್ಯಮಗಳು"
-              description="Only businesses with approved verification and active publication status are listed publicly."
+              eyebrow="Trusted Local Partners"
+              title="Verified Local Businesses"
+              description="Only verified and approved local tourism businesses appear on OoruNodi."
             />
             <Button variant="secondary" size="sm" asChild>
               <Link href="/businesses">
@@ -291,23 +284,25 @@ export default async function HomePage() {
           ) : (
             <EmptyState
               title="No verified businesses published yet"
-              description="OoruNodi displays only approved and published local tourism businesses. Full business onboarding and verification launch in Phase 4—entrepreneurs can create an account today."
-              actionLabel="Register Your Business"
-              onAction={undefined}
+              description="OoruNodi only lists verified local tourism partners. Own a stay, guide service, restaurant, or craft workshop in Karnataka?"
+              action={
+                <Button variant="primary" size="sm" asChild>
+                  <Link href="/register/business">List Your Business</Link>
+                </Button>
+              }
             />
           )}
         </Container>
       </section>
 
-      {/* Section 7: Festivals & Events */}
+      {/* Section 8: Festivals & Events */}
       <section aria-labelledby="home-events-heading">
         <Container className="space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
               eyebrow="Festivals & Utsavas"
-              title="Festivals and Cultural Events"
-              titleKn="ಕರ್ನಾಟಕದ ಉತ್ಸವಗಳು ಮತ್ತು ಸಾಂಸ್ಕೃತಿಕ ಕಾರ್ಯಕ್ರಮಗಳು"
-              description="Verified cultural events across Karnataka districts. Unconfirmed upcoming annual dates are transparently marked as Dates TBA."
+              title="Festivals and Events"
+              description="Seasonal festivals and cultural gatherings across Karnataka. Dates awaiting official confirmation are marked Dates TBA."
             />
             <Button variant="secondary" size="sm" asChild>
               <Link href="/events">
@@ -325,25 +320,24 @@ export default async function HomePage() {
             </div>
           ) : (
             <EmptyState
-              title="No published events currently listed"
-              description="Published Karnataka cultural events will appear here."
+              title="No upcoming events currently listed"
+              description="Check back soon for Karnataka festival and cultural event updates."
             />
           )}
         </Container>
       </section>
 
-      {/* Section 8: Why Choose OoruNodi */}
+      {/* Section 9: Benefits of OoruNodi */}
       <section aria-labelledby="home-why-heading">
         <Container className="space-y-8">
           <SectionHeading
-            eyebrow="Why Choose OoruNodi"
+            eyebrow="Benefits of OoruNodi"
             title="Built for Authentic Local Discovery"
-            titleKn="ಊರು ನೋಡಿ ಪೋರ್ಟಲ್‌ನ ಪ್ರಮುಖ ಉದ್ದೇಶಗಳು"
-            description="Designed to elevate local Karnataka tourism enterprises while giving travelers accurate, culturally grounded information."
+            description="Connecting curious travelers with verified local hospitality, guides, and regional culture across Karnataka."
           />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {WHY_CHOOSE_ITEMS.map((item) => {
+            {BENEFITS_OF_OORUNODI.map((item) => {
               const Icon = item.icon;
               return (
                 <Card key={item.title}>
@@ -363,7 +357,7 @@ export default async function HomePage() {
         </Container>
       </section>
 
-      {/* Section 9: Business Registration CTA */}
+      {/* Section 10: List Your Business */}
       <section aria-labelledby="home-business-cta">
         <Container>
           <div className="overflow-hidden rounded-3xl border border-forest/20 bg-deep-green p-8 text-white sm:p-10">
@@ -374,12 +368,12 @@ export default async function HomePage() {
                   For Local Tourism Entrepreneurs
                 </Badge>
                 <h2 id="home-business-cta" className="font-display text-2xl font-bold sm:text-3xl">
-                  Partner with OoruNodi Across Karnataka
+                  List Your Business on OoruNodi
                 </h2>
                 <p className="max-w-2xl text-sm leading-relaxed text-white/85 sm:text-base">
-                  Whether you run a homestay, guide heritage walks, stage cultural performances,
-                  host regional meals, lead treks, provide tour vehicles, craft handicrafts, or
-                  welcome guests to your farm—create your Business Owner account today.
+                  Whether you host a homestay, lead heritage walks, organize cultural performances,
+                  serve traditional food, run adventure trips, offer rentals, craft handicrafts, or
+                  welcome guests to your farm—join OoruNodi across Karnataka.
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {SERVICE_CATEGORIES.map((cat) => (
@@ -397,7 +391,7 @@ export default async function HomePage() {
                 <Button variant="gold" size="lg" asChild className="w-full lg:w-auto">
                   <Link href="/register/business">
                     <BadgeCheck className="size-4" />
-                    Register Your Business
+                    List Your Business
                   </Link>
                 </Button>
                 <Button variant="secondary" size="md" asChild className="w-full lg:w-auto">

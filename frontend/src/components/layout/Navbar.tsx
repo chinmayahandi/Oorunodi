@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, Globe, LayoutDashboard, LogOut, Menu, Search, Store, X } from "lucide-react";
+import { ChevronDown, LayoutDashboard, LogOut, Menu, Search, Store, User, X } from "lucide-react";
 
 import { OoruNodiBrand } from "@/components/branding/OoruNodiBrand";
 import { Container } from "@/components/common/Container";
@@ -13,21 +13,28 @@ import { Button } from "@/components/ui/button";
 import { EXPLORE_DROPDOWN_ITEMS, PUBLIC_NAV_ITEMS } from "@/config/site";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
 import { useAuth } from "@/hooks/use-auth";
-import { useLocale } from "@/hooks/use-locale";
-import { resolveDashboardRoute } from "@/lib/auth-validation";
+import { resolveDashboardRoute, resolvePrimaryRole } from "@/lib/auth-validation";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { locale, toggleLocale, t } = useLocale();
   const { status, profile, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<"explore" | "services" | null>(null);
-  const [mobileAccordion, setMobileAccordion] = useState<"explore" | "services" | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<"destinations" | "experiences" | null>(null);
+  const [mobileAccordion, setMobileAccordion] = useState<"destinations" | "experiences" | null>(null);
 
   const isAuthenticated = status === "authenticated" && Boolean(profile);
-  const dashboardHref = profile ? resolveDashboardRoute(profile.roles) : "/";
+  const primaryRole = profile ? resolvePrimaryRole(profile.roles) : null;
+  const dashboardHref = profile ? resolveDashboardRoute(profile.roles) : "/login";
+  const profileHref =
+    primaryRole === "admin"
+      ? "/admin"
+      : primaryRole === "business"
+        ? "/business#profile"
+        : primaryRole === "tourist"
+          ? "/tourist#profile"
+          : "/unauthorized";
 
   const handleLogout = async () => {
     await signOut();
@@ -40,12 +47,12 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-border/80 bg-cream/95 backdrop-blur-md">
       <Container>
         <div className="flex h-16 items-center justify-between gap-2 sm:h-[72px]">
-          <OoruNodiBrand size="md" showKannada />
+          <OoruNodiBrand size="md" />
 
           {/* Desktop Primary Navigation */}
           <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 xl:flex">
             {PUBLIC_NAV_ITEMS.map((item) => {
-              if (item.id === "explore" || item.id === "services") {
+              if (item.id === "destinations" || item.id === "experiences") {
                 const key = item.id;
                 const isOpen = openDropdown === key;
                 return (
@@ -65,7 +72,7 @@ export function Navbar() {
                         isOpen && "bg-secondary text-deep-green"
                       )}
                     >
-                      <span>{locale === "kn" ? item.labelKn : item.label}</span>
+                      <span>{item.label}</span>
                       <ChevronDown
                         className={cn(
                           "size-3.5 transition-transform duration-150",
@@ -74,22 +81,22 @@ export function Navbar() {
                       />
                     </button>
 
-                    {isOpen && key === "explore" && (
+                    {isOpen && key === "destinations" && (
                       <div
                         role="menu"
-                        aria-label="Explore Karnataka links"
+                        aria-label="Destinations links"
                         className="absolute top-full left-0 z-50 mt-1.5 w-[560px] rounded-2xl border border-border bg-white p-3 shadow-xl"
                       >
                         <div className="mb-2 flex items-center justify-between px-2">
                           <span className="text-xs font-bold tracking-wide text-secondary-ink uppercase">
-                            {t("Explore Karnataka", "ಕರ್ನಾಟಕ ಅನ್ವೇಷಿಸಿ")}
+                            Explore Karnataka
                           </span>
                           <Link
-                            href="/explore"
+                            href="/districts"
                             onClick={() => setOpenDropdown(null)}
                             className="text-xs font-semibold text-forest hover:underline"
                           >
-                            {t("Explore Hub", "ಎಲ್ಲಾ ವಿಭಾಗಗಳು")}
+                            All 31 Districts
                           </Link>
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
@@ -101,9 +108,7 @@ export function Navbar() {
                               onClick={() => setOpenDropdown(null)}
                               className="flex flex-col rounded-xl p-2.5 transition-colors hover:bg-secondary/70"
                             >
-                              <span className="text-sm font-semibold text-ink">
-                                {locale === "kn" ? entry.labelKn : entry.label}
-                              </span>
+                              <span className="text-sm font-semibold text-ink">{entry.label}</span>
                               <span className="mt-0.5 line-clamp-1 text-xs text-secondary-ink">
                                 {entry.description}
                               </span>
@@ -113,15 +118,15 @@ export function Navbar() {
                       </div>
                     )}
 
-                    {isOpen && key === "services" && (
+                    {isOpen && key === "experiences" && (
                       <div
                         role="menu"
-                        aria-label="Tourism service categories"
+                        aria-label="Tourism experiences"
                         className="absolute top-full left-0 z-50 mt-1.5 w-[540px] rounded-2xl border border-border bg-white p-3 shadow-xl"
                       >
                         <div className="mb-2 flex items-center justify-between px-2">
                           <span className="text-xs font-bold tracking-wide text-secondary-ink uppercase">
-                            {t("Karnataka Tourism Services", "ಕರ್ನಾಟಕ ಪ್ರವಾಸಿ ಸೇವೆಗಳು")}
+                            Local Experiences
                           </span>
                           <Link
                             href="/categories"
@@ -140,9 +145,7 @@ export function Navbar() {
                               onClick={() => setOpenDropdown(null)}
                               className="flex flex-col rounded-xl p-2.5 transition-colors hover:bg-secondary/70"
                             >
-                              <span className="text-sm font-semibold text-ink">
-                                {locale === "kn" ? category.nameKn : category.name}
-                              </span>
+                              <span className="text-sm font-semibold text-ink">{category.name}</span>
                               <span className="mt-0.5 line-clamp-1 text-xs text-secondary-ink">
                                 {category.description}
                               </span>
@@ -167,7 +170,7 @@ export function Navbar() {
                       : "text-ink hover:bg-secondary/70 hover:text-deep-green"
                   )}
                 >
-                  {locale === "kn" ? item.labelKn : item.label}
+                  {item.label}
                 </Link>
               );
             })}
@@ -175,42 +178,39 @@ export function Navbar() {
 
           {/* Desktop Right Controls */}
           <div className="hidden items-center gap-1.5 lg:flex">
-            <div className="hidden w-52 2xl:block">
+            <div className="hidden w-48 2xl:block">
               <GlobalSearchInput />
             </div>
             <Button
               variant="ghost"
-              size="icon"
+              size="sm"
               asChild
-              aria-label="Open search page"
+              aria-label="Search OoruNodi"
               className="2xl:hidden"
             >
               <Link href="/search">
                 <Search className="size-4" />
+                <span>Search</span>
               </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleLocale}
-              aria-label="Switch language between English and Kannada"
-              className="gap-1.5 px-2.5"
-            >
-              <Globe className="size-4 text-forest" />
-              <span>{locale === "en" ? "ಕನ್ನಡ" : "English"}</span>
             </Button>
 
             {isAuthenticated && profile ? (
               <>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href={profileHref}>
+                    <User className="size-3.5 text-forest" />
+                    <span className="max-w-24 truncate">{profile.full_name}</span>
+                  </Link>
+                </Button>
                 <Button variant="secondary" size="sm" asChild>
                   <Link href={dashboardHref}>
                     <LayoutDashboard className="size-3.5" />
-                    <span className="max-w-28 truncate">{profile.full_name}</span>
+                    <span>My Dashboard</span>
                   </Link>
                 </Button>
                 <Button variant="ghost" size="sm" onClick={handleLogout}>
                   <LogOut className="size-3.5" />
-                  {t("Logout", "ಲಾಗ್‌ಔಟ್")}
+                  <span>Logout</span>
                 </Button>
               </>
             ) : (
@@ -218,14 +218,14 @@ export function Navbar() {
                 <Button variant="ghost" size="sm" asChild className="hidden xl:inline-flex">
                   <Link href="/register/business">
                     <Store className="size-3.5 text-sunset" />
-                    {t("Register Business", "ಉದ್ಯಮ ನೋಂದಣಿ")}
+                    <span>List Your Business</span>
                   </Link>
                 </Button>
                 <Button variant="secondary" size="sm" asChild>
-                  <Link href="/login">{t("Login", "ಲಾಗಿನ್")}</Link>
+                  <Link href="/login">Sign In</Link>
                 </Button>
                 <Button variant="primary" size="sm" asChild>
-                  <Link href="/register">{t("Register", "ನೋಂದಣಿ")}</Link>
+                  <Link href="/register">Sign Up</Link>
                 </Button>
               </>
             )}
@@ -243,16 +243,6 @@ export function Navbar() {
               <Link href="/search">
                 <Search className="size-4" />
               </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleLocale}
-              aria-label="Switch language between English and Kannada"
-              className="px-2 lg:hidden"
-            >
-              <Globe className="size-4 text-forest" />
-              <span className="text-xs font-semibold">{locale === "en" ? "KN" : "EN"}</span>
             </Button>
             <button
               type="button"
@@ -276,7 +266,7 @@ export function Navbar() {
 
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1.5">
               {PUBLIC_NAV_ITEMS.map((item) => {
-                if (item.id === "explore" || item.id === "services") {
+                if (item.id === "destinations" || item.id === "experiences") {
                   const key = item.id;
                   const expanded = mobileAccordion === key;
                   return (
@@ -287,7 +277,7 @@ export function Navbar() {
                         aria-expanded={expanded}
                         className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-left text-sm font-semibold text-ink"
                       >
-                        <span>{locale === "kn" ? item.labelKn : item.label}</span>
+                        <span>{item.label}</span>
                         <ChevronDown
                           className={cn(
                             "size-4 text-secondary-ink transition-transform",
@@ -295,7 +285,7 @@ export function Navbar() {
                           )}
                         />
                       </button>
-                      {expanded && key === "explore" && (
+                      {expanded && key === "destinations" && (
                         <div className="grid grid-cols-1 gap-1 border-t border-border/60 p-2 sm:grid-cols-2">
                           {EXPLORE_DROPDOWN_ITEMS.map((entry) => (
                             <Link
@@ -304,12 +294,12 @@ export function Navbar() {
                               onClick={() => setMobileOpen(false)}
                               className="rounded-lg px-3 py-2 text-xs font-semibold text-ink hover:bg-secondary"
                             >
-                              {locale === "kn" ? entry.labelKn : entry.label}
+                              {entry.label}
                             </Link>
                           ))}
                         </div>
                       )}
-                      {expanded && key === "services" && (
+                      {expanded && key === "experiences" && (
                         <div className="grid grid-cols-1 gap-1 border-t border-border/60 p-2 sm:grid-cols-2">
                           {SERVICE_CATEGORIES.map((category) => (
                             <Link
@@ -318,7 +308,7 @@ export function Navbar() {
                               onClick={() => setMobileOpen(false)}
                               className="rounded-lg px-3 py-2 text-xs font-semibold text-ink hover:bg-secondary"
                             >
-                              {locale === "kn" ? category.nameKn : category.name}
+                              {category.name}
                             </Link>
                           ))}
                         </div>
@@ -334,21 +324,26 @@ export function Navbar() {
                     onClick={() => setMobileOpen(false)}
                     className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-ink hover:bg-secondary"
                   >
-                    {locale === "kn" ? item.labelKn : item.label}
+                    {item.label}
                   </Link>
                 );
               })}
 
               {isAuthenticated && profile ? (
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 lg:hidden">
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 lg:hidden">
+                  <Button variant="ghost" size="md" asChild>
+                    <Link href={profileHref} onClick={() => setMobileOpen(false)}>
+                      Profile
+                    </Link>
+                  </Button>
                   <Button variant="secondary" size="md" asChild>
                     <Link href={dashboardHref} onClick={() => setMobileOpen(false)}>
-                      Dashboard
+                      My Dashboard
                     </Link>
                   </Button>
                   <Button variant="ghost" size="md" onClick={handleLogout}>
                     <LogOut className="size-4" />
-                    {t("Logout", "ಲಾಗ್‌ಔಟ್")}
+                    Logout
                   </Button>
                 </div>
               ) : (
@@ -356,19 +351,19 @@ export function Navbar() {
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="secondary" size="md" asChild>
                       <Link href="/login" onClick={() => setMobileOpen(false)}>
-                        {t("Login", "ಲಾಗಿನ್")}
+                        Sign In
                       </Link>
                     </Button>
                     <Button variant="primary" size="md" asChild>
                       <Link href="/register" onClick={() => setMobileOpen(false)}>
-                        {t("Register", "ನೋಂದಣಿ")}
+                        Sign Up
                       </Link>
                     </Button>
                   </div>
                   <Button variant="outline" size="md" className="w-full" asChild>
                     <Link href="/register/business" onClick={() => setMobileOpen(false)}>
                       <Store className="size-4" />
-                      {t("Register Your Business", "ನಿಮ್ಮ ಉದ್ಯಮವನ್ನು ನೋಂದಾಯಿಸಿ")}
+                      List Your Business
                     </Link>
                   </Button>
                 </div>

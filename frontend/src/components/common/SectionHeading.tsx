@@ -13,7 +13,6 @@ export interface SectionHeadingProps {
 export function SectionHeading({
   eyebrow,
   title,
-  titleKn,
   description,
   align = "left",
   className,
@@ -27,16 +26,9 @@ export function SectionHeading({
       )}
     >
       {eyebrow && <Badge variant="forest">{eyebrow}</Badge>}
-      <div className="space-y-1">
-        <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          {title}
-        </h2>
-        {titleKn && (
-          <p lang="kn" className="font-kannada text-sm font-semibold text-forest sm:text-base">
-            {titleKn}
-          </p>
-        )}
-      </div>
+      <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+        {title}
+      </h2>
       {description && (
         <p className="text-sm leading-relaxed text-secondary-ink sm:text-base">{description}</p>
       )}

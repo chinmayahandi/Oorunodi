@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Noto_Sans_Kannada, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { env } from "@/config/env";
 import { BRANDING } from "@/constants/branding";
 import { AuthProvider } from "@/hooks/use-auth";
-import { LocaleProvider } from "@/hooks/use-locale";
 import { ToastProvider } from "@/hooks/use-toast";
 
 import "./globals.css";
@@ -23,17 +22,10 @@ const fraunces = Fraunces({
   display: "swap",
 });
 
-const notoSansKannada = Noto_Sans_Kannada({
-  subsets: ["kannada"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-kannada",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
   metadataBase: new URL(env.appUrl),
   title: {
-    default: `${BRANDING.name} (${BRANDING.kannadaName}) — ${BRANDING.fullTitle}`,
+    default: `${BRANDING.name} — ${BRANDING.fullTitle}`,
     template: `%s | ${BRANDING.name}`,
   },
   description: `${BRANDING.tagline} ${BRANDING.fullTitle} for ${BRANDING.regionScope}.`,
@@ -69,19 +61,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${fraunces.variable} ${notoSansKannada.variable}`}
+      className={`${plusJakarta.variable} ${fraunces.variable}`}
     >
       <body className="min-h-screen bg-cream text-ink antialiased">
-        <LocaleProvider>
-          <AuthProvider>
-            <ToastProvider>
-              <TooltipProvider delayDuration={200}>
-                {children}
-                <Toaster />
-              </TooltipProvider>
-            </ToastProvider>
-          </AuthProvider>
-        </LocaleProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <TooltipProvider delayDuration={200}>
+              {children}
+              <Toaster />
+            </TooltipProvider>
+          </ToastProvider>
+        </AuthProvider>
       </body>
     </html>
   );

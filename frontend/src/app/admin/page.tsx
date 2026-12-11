@@ -9,10 +9,11 @@ import { DashboardShell } from "@/components/layout/DashboardShell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
+import { resolvePrimaryRole } from "@/lib/auth-validation";
 import { checkAdminAccess } from "@/services/auth.service";
 import type { AdminAccessSummary } from "@/types/api";
 
-export default function AdminDashboardFoundationPage() {
+export default function AdminDashboardPage() {
   const router = useRouter();
   const { status, profile, accessToken } = useAuth();
   const [adminSummary, setAdminSummary] = useState<AdminAccessSummary | null>(null);
@@ -24,6 +25,11 @@ export default function AdminDashboardFoundationPage() {
       return;
     }
     if (status === "authenticated" && profile) {
+      const primary = resolvePrimaryRole(profile.roles);
+      if (!primary) {
+        router.replace("/unauthorized?reason=missing_role");
+        return;
+      }
       if (!profile.roles.includes("admin")) {
         router.replace("/unauthorized");
         return;
@@ -38,14 +44,13 @@ export default function AdminDashboardFoundationPage() {
           setVerifying(false);
         })
         .catch(() => {
-          // Rejects when MFA (aal2) is missing
-          router.replace("/admin/login");
+          router.replace("/admin/login?mfa=required");
         });
     }
   }, [status, profile, accessToken, router]);
 
   if (status === "loading" || verifying || !adminSummary) {
-    return <LoadingScreen fullHeight label="Verifying administrator role & MFA..." />;
+    return <LoadingScreen fullHeight label="Verifying administrator session..." />;
   }
 
   return (
@@ -66,41 +71,41 @@ export default function AdminDashboardFoundationPage() {
             Administrator Console — {adminSummary.full_name}
           </h1>
           <p className="text-sm text-secondary-ink">
-            Verified session: {adminSummary.email} · Security check logged in{" "}
-            <code className="font-mono text-xs">audit_logs</code>.
+            Signed in as {adminSummary.email} · Authorized platform administrator workspace.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Approval Queue (Phase 4)</CardTitle>
-              <CardDescription>Review local business registrations</CardDescription>
+              <CardTitle className="text-base">Business Verification</CardTitle>
+              <CardDescription>Partner onboarding &amp; approval review</CardDescription>
             </CardHeader>
             <CardContent className="text-sm text-secondary-ink">
-              Admin verification review and private document access audit workflows launch in
-              Phase 4.
+              Only administrator-approved local tourism businesses are permitted to appear in
+              public directories and search results.
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Category Governance</CardTitle>
-              <CardDescription>8 approved tourism taxonomies</CardDescription>
+              <CardTitle className="text-base">Destinations &amp; Categories</CardTitle>
+              <CardDescription>31 Karnataka districts &amp; 8 experience pillars</CardDescription>
             </CardHeader>
             <CardContent className="text-sm text-secondary-ink">
-              All 8 Karnataka tourism service categories are seeded and enforced by DB constraints.
+              Official Karnataka district hierarchy and eight tourism experience categories are
+              active across the public portal.
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Security &amp; Audit Logs</CardTitle>
-              <CardDescription>Immutable administrative trail</CardDescription>
+              <CardTitle className="text-base">Governance &amp; Security</CardTitle>
+              <CardDescription>MFA-protected administrative access</CardDescription>
             </CardHeader>
             <CardContent className="text-sm text-secondary-ink">
-              RLS-protected <code className="font-mono text-xs">audit_logs</code> table records
-              privileged access and media events.
+              Administrative console sessions require active multi-factor verification and are
+              logged for accountability.
             </CardContent>
           </Card>
         </div>

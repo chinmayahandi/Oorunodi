@@ -135,11 +135,6 @@ export default async function DestinationDetailPage({
               <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
                 {destination.name}
               </h1>
-              {destination.name_kn && (
-                <p lang="kn" className="font-kannada text-lg font-semibold text-forest">
-                  {destination.name_kn}
-                </p>
-              )}
               {destination.locality && (
                 <p className="text-sm font-medium text-secondary-ink">{destination.locality}</p>
               )}
@@ -335,7 +330,7 @@ export default async function DestinationDetailPage({
           ) : (
             <EmptyState
               title="No verified local businesses published near this destination yet"
-              description="Approved businesses in this district will appear here once business onboarding launches in Phase 4."
+              description="Verified local tourism partners near this destination will appear here once approved."
             />
           )}
         </section>

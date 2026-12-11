@@ -147,6 +147,23 @@ export async function listVerifiedTotpFactors() {
   return data.totp ?? [];
 }
 
+export async function listAllTotpFactors() {
+  const supabase = requireSupabaseClient();
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "MFA_FACTORS_ERROR");
+  }
+  return data.all?.filter((factor) => factor.factor_type === "totp") ?? data.totp ?? [];
+}
+
+export async function unenrollTotpFactor(factorId: string) {
+  const supabase = requireSupabaseClient();
+  const { error } = await supabase.auth.mfa.unenroll({ factorId });
+  if (error) {
+    throw new AuthServiceError(error.message, error.code ?? "MFA_UNENROLL_FAILED");
+  }
+}
+
 export async function enrollTotpFactor(friendlyName = "OoruNodi Admin Authenticator") {
   const supabase = requireSupabaseClient();
   const { data, error } = await supabase.auth.mfa.enroll({

@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export const metadata: Metadata = {
   title: "Contact OoruNodi",
   description:
-    "Send a question or feedback to the OoruNodi Smart Local Tourism Business Portal team using our verified public inquiry form.",
+    "Send a travel question, destination correction, or partner inquiry to the OoruNodi team.",
   alternates: { canonical: "/contact" },
 };
 
@@ -27,10 +27,9 @@ export default function ContactPage() {
             ]}
           />
           <SectionHeading
-            eyebrow="Get In Touch"
+            eyebrow="Support & Inquiries"
             title="Contact OoruNodi"
-            titleKn="ನಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸಿ"
-            description="Have a question about Karnataka destination records, bilingual content, or upcoming business verification? Submit your inquiry below."
+            description="Have a question about Karnataka destinations, verified listings, or partner onboarding? Send our team a message below."
           />
         </div>
 
@@ -42,23 +41,23 @@ export default function ContactPage() {
           <aside className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>Portal Information</CardTitle>
+                <CardTitle>Support Guidelines</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 text-sm text-secondary-ink">
                 <div className="flex items-start gap-2.5">
                   <Building2 className="mt-0.5 size-4 shrink-0 text-forest" />
                   <div>
-                    <p className="font-semibold text-ink">Project Scope</p>
+                    <p className="font-semibold text-ink">Service Region</p>
                     <p>OoruNodi — Smart Local Tourism Business Portal (Karnataka, India)</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <ShieldCheck className="mt-0.5 size-4 shrink-0 text-coastal" />
                   <div>
-                    <p className="font-semibold text-ink">Business Verification</p>
+                    <p className="font-semibold text-ink">Partner Verification</p>
                     <p>
-                      Do not send sensitive identity documents via contact messages. Document
-                      uploads occur only inside authenticated onboarding portals starting Phase 4.
+                      Please do not share sensitive identity documents through contact messages.
+                      Verification documents are uploaded only inside your secure business portal.
                     </p>
                   </div>
                 </div>
@@ -67,11 +66,11 @@ export default function ContactPage() {
                   <div>
                     <p className="font-semibold text-ink">Quick Answers</p>
                     <p>
-                      Visit our{" "}
+                      Check our{" "}
                       <Link href="/faq" className="font-semibold text-forest hover:underline">
                         Frequently Asked Questions
                       </Link>{" "}
-                      before submitting an inquiry.
+                      for answers about destinations, bookings, and partner accounts.
                     </p>
                   </div>
                 </div>

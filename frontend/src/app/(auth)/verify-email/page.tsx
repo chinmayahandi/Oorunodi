@@ -59,7 +59,6 @@ function VerifyEmailContent() {
     <AuthCardLayout
       badge={<Badge variant="gold">Email Verification</Badge>}
       title="Verify your email address"
-      titleKn="ನಿಮ್ಮ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ದೃಢೀಕರಿಸಿ"
       subtitle="Open the verification link sent to your email address to activate your OoruNodi account."
     >
       <div className="space-y-4">
@@ -76,8 +75,7 @@ function VerifyEmailContent() {
             <div>
               <p className="font-semibold">Verification request submitted</p>
               <p className="mt-0.5 text-secondary-ink">
-                If your Supabase project uses default development email delivery without custom
-                SMTP, check your Supabase Auth dashboard logs or local Mailpit/Inbucket inbox.
+                Please check your email inbox and spam folder for the verification link.
               </p>
             </div>
           </div>

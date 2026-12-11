@@ -4,7 +4,6 @@ import { Compass, Layers, MapPin, ShieldCheck } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
 import { SectionHeading } from "@/components/common/SectionHeading";
-import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export const metadata: Metadata = {
   title: "About OoruNodi — Smart Local Tourism Business Portal",
   description:
-    "Learn about OoruNodi (ಊರು ನೋಡಿ), a Karnataka-focused Smart Local Tourism Business Portal developed by Chinmaya Handi to connect travelers with verified regional businesses.",
+    "Learn about OoruNodi, Karnataka's Smart Local Tourism Business Portal connecting travelers with destinations, heritage, and verified local tourism providers.",
   alternates: { canonical: "/about" },
 };
 
@@ -29,61 +28,55 @@ export default function AboutPage() {
           />
           <SectionHeading
             eyebrow="Smart Local Tourism Business Portal"
-            title="About OoruNodi (ಊರು ನೋಡಿ)"
-            titleKn="ನಮ್ಮ ಬಗ್ಗೆ — ಊರು ನೋಡಿ"
-            description="Explore Local. Discover More. OoruNodi is built to spotlight authentic Karnataka destinations, regional culture, and verified local tourism entrepreneurs."
+            title="About OoruNodi"
+            description="Explore Local. Discover More. OoruNodi connects travelers with authentic Karnataka destinations, regional culture, and verified local tourism businesses."
           />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Platform Vision & Karnataka Pilot</CardTitle>
+              <CardTitle>Discovering Local Karnataka With Trust</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 text-sm leading-relaxed text-secondary-ink">
               <p>
-                <strong className="text-ink">OoruNodi</strong> (&ldquo;See the Town / Explore Local&rdquo; in Kannada)
-                connects travelers with authentic regional stays, local guides, cultural artisans,
-                traditional cuisine, adventure experiences, transport operators, handicrafts, and
-                rural tourism hosts across Karnataka.
+                <strong className="text-ink">OoruNodi</strong> (&ldquo;Explore Your Town&rdquo;)
+                brings together Karnataka&apos;s regional homestays, local guides, cultural
+                experiences, traditional food, adventure providers, transport services, handicrafts,
+                and rural tourism hosts in one trusted marketplace.
               </p>
               <p>
-                Developed by <strong className="text-ink">Chinmaya Handi</strong> as an approved
-                academic software engineering project, the platform follows a strict trust-first
-                architecture: business owners register separately, submit verification documents into
-                private authenticated storage, and only administrator-approved businesses appear in
-                public listings.
+                Travelers often struggle to find verified local operators beyond major cities.
+                OoruNodi solves this by organizing every destination by Karnataka&apos;s official
+                districts and listing only verified, approved local tourism providers.
               </p>
               <p>
-                Our Phase 3 pilot prioritizes <strong className="text-ink">Mysuru</strong>,{" "}
-                <strong className="text-ink">Vijayanagara (Hampi)</strong>, and{" "}
-                <strong className="text-ink">Kodagu</strong> while cataloguing all 31 official
-                districts of Karnataka in both English and Kannada.
+                Whether you are planning a heritage walk in{" "}
+                <strong className="text-ink">Hampi (Vijayanagara)</strong>, a royal cultural visit
+                in <strong className="text-ink">Mysuru</strong>, or a misty coffee-estate stay in{" "}
+                <strong className="text-ink">Kodagu</strong>, OoruNodi helps you discover authentic
+                local experiences responsibly.
               </p>
             </CardContent>
           </Card>
 
           <Card className="border-forest/25 bg-forest/5">
             <CardHeader>
-              <Badge variant="forest" className="w-fit">
-                Project Status: Phase 3
-              </Badge>
-              <CardTitle className="mt-2">Platform Roadmap</CardTitle>
+              <CardTitle>Our Commitment</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-xs leading-relaxed text-secondary-ink">
+            <CardContent className="space-y-3 text-sm leading-relaxed text-secondary-ink">
               <p>
-                <strong className="text-ink">Phase 1 & 2 (Completed):</strong> Design system, FastAPI
-                architecture, Supabase PostgreSQL, RBAC, RLS, and private Cloudinary document
-                storage.
+                <strong className="text-ink">Verified Providers Only:</strong> Business owners
+                undergo verification checks before their listings appear publicly on OoruNodi.
               </p>
               <p>
-                <strong className="text-ink">Phase 3 (Current):</strong> Complete public Karnataka
-                tourism portal, 8 service categories, global search, and interactive maps.
+                <strong className="text-ink">Accurate Regional Information:</strong> Destination
+                histories, festival notes, and district guides are maintained using reliable state
+                and cultural references.
               </p>
               <p>
-                <strong className="text-ink">Upcoming Phases (4–8):</strong> Business verification
-                workflows, service publishing, tourist bookings & Razorpay payments, QR tickets, and
-                AI itinerary assistance.
+                <strong className="text-ink">Empowering Local Communities:</strong> Built to help
+                rural hosts, artisans, and regional guides reach travelers directly.
               </p>
             </CardContent>
           </Card>
@@ -93,23 +86,23 @@ export default function AboutPage() {
           {[
             {
               icon: MapPin,
-              title: "31 Official Districts",
-              body: "Structured Karnataka geographical hierarchy from state to district, taluk, locality, and destination.",
+              title: "31 Karnataka Districts",
+              body: "Organized geographically across all districts, taluks, and destinations in Karnataka.",
             },
             {
               icon: Layers,
-              title: "8 Tourism Categories",
+              title: "8 Experience Categories",
               body: "Accommodation, Tourist Guides, Cultural Activities, Local Food, Adventure, Transport, Handicrafts, and Rural Tourism.",
             },
             {
               icon: ShieldCheck,
-              title: "Verified Trust Model",
-              body: "Zero unverified listings in public search, backed by PostgreSQL Row Level Security.",
+              title: "Verified Local Partners",
+              body: "Strict verification standards keep unapproved listings out of public search.",
             },
             {
               icon: Compass,
-              title: "Bilingual Foundation",
-              body: "English and Kannada typography and content fallback across navigation, districts, and heritage notes.",
+              title: "Living Culture & Festivals",
+              body: "Celebrate regional folk arts, culinary heritage, and seasonal utsavas across Karnataka.",
             },
           ].map((item) => (
             <Card key={item.title}>
@@ -124,10 +117,10 @@ export default function AboutPage() {
 
         <div className="flex flex-wrap gap-3">
           <Button variant="primary" asChild>
-            <Link href="/explore">Explore Karnataka</Link>
+            <Link href="/destinations">Explore Destinations</Link>
           </Button>
           <Button variant="secondary" asChild>
-            <Link href="/register/business">Register Your Business</Link>
+            <Link href="/register/business">List Your Business</Link>
           </Button>
           <Button variant="ghost" asChild>
             <Link href="/contact">Contact Us</Link>

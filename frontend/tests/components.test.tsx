@@ -29,11 +29,13 @@ import {
 import { formatEventDateAsiaKolkata, formatPaiseToInr } from "@/lib/i18n";
 import { GlobalSearchInput } from "@/components/public/GlobalSearchInput";
 import {
+  PaginationLinks,
   PublicBusinessCard,
   PublicDestinationCard,
   PublicDistrictCard,
   PublicEventCard,
 } from "@/components/public/TourismCards";
+import { resolvePrimaryRole } from "@/lib/auth-validation";
 import { ApiClient, ApiClientError } from "@/services/api-client";
 
 vi.mock("next/navigation", () => ({
@@ -59,27 +61,25 @@ function renderWithProviders(ui: React.ReactElement) {
 }
 
 describe("OoruNodi Navigation & Layout Components", () => {
-  it("renders public navbar with brand, navigation links, 8 categories, and language toggle", () => {
+  it("renders English-only public navbar with Destinations, Experiences (8 categories), and auth controls", () => {
     renderWithProviders(<Navbar />);
 
     expect(screen.getByText("OoruNodi")).toBeInTheDocument();
-    expect(screen.getByText("Explore Karnataka")).toBeInTheDocument();
+    expect(screen.getByText("Destinations")).toBeInTheDocument();
     expect(screen.getByText("Local Businesses")).toBeInTheDocument();
-    expect(screen.getByText("Culture and Heritage")).toBeInTheDocument();
+    expect(screen.getByText("Culture & Heritage")).toBeInTheDocument();
     expect(screen.getByText("Events")).toBeInTheDocument();
-    expect(screen.getByText("Register Business")).toBeInTheDocument();
-    expect(screen.getByText("Login")).toBeInTheDocument();
-    expect(screen.getByText("Register")).toBeInTheDocument();
+    expect(screen.getByText("List Your Business")).toBeInTheDocument();
+    expect(screen.getByText("Sign In")).toBeInTheDocument();
+    expect(screen.getByText("Sign Up")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/switch language/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("ಮುಖಪುಟ")).not.toBeInTheDocument();
 
-    const servicesBtn = screen.getByRole("button", { name: /services/i });
-    fireEvent.click(servicesBtn);
+    const experiencesBtn = screen.getByRole("button", { name: /experiences/i });
+    fireEvent.click(experiencesBtn);
     for (const cat of SERVICE_CATEGORIES) {
       expect(screen.getByText(cat.name)).toBeInTheDocument();
     }
-
-    const langButtons = screen.getAllByLabelText(/switch language/i);
-    fireEvent.click(langButtons[0]!);
-    expect(screen.getByText("ಮುಖಪುಟ")).toBeInTheDocument();
   });
 
   it("renders footer with branding, categories, and copyright", () => {
@@ -180,8 +180,13 @@ describe("OoruNodi Phase 2 Auth Validation, Open-Redirect Defense & Registration
     expect(sanitizeRedirectPath("/javascript:alert(1)")).toBe("/");
 
     expect(resolveDashboardRoute(["admin"])).toBe("/admin");
+    expect(resolveDashboardRoute(["tourist", "admin"])).toBe("/admin");
     expect(resolveDashboardRoute(["business_owner"])).toBe("/business");
+    expect(resolveDashboardRoute(["tourist", "business_owner"])).toBe("/business");
     expect(resolveDashboardRoute(["tourist"])).toBe("/tourist");
+    expect(resolveDashboardRoute([])).toBe("/unauthorized");
+    expect(resolvePrimaryRole(["tourist", "admin"])).toBe("admin");
+    expect(resolvePrimaryRole([])).toBeNull();
   });
 
   it("enforces required validation and matching passwords on RoleRegistrationForm", () => {
@@ -371,5 +376,36 @@ describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
     expect(screen.getByText("Verified")).toBeInTheDocument();
     expect(screen.getByText("Mysuru Dasara")).toBeInTheDocument();
     expect(screen.getByText("Dates TBA")).toBeInTheDocument();
+  });
+
+  it("renders serializable PaginationLinks preserving filter params and hiding on single page", () => {
+    const { container } = renderWithProviders(
+      <PaginationLinks
+        page={1}
+        totalPages={1}
+        basePath="/culture"
+        queryParams={{ region: "Old Mysuru" }}
+      />
+    );
+    expect(container.querySelector("nav")).toBeNull();
+
+    renderWithProviders(
+      <PaginationLinks
+        page={2}
+        totalPages={3}
+        basePath="/culture"
+        queryParams={{ q: "Dasara", region: "Old Mysuru", district: "mysuru" }}
+      />
+    );
+    const nextLink = screen.getByRole("link", { name: "Next" });
+    expect(nextLink).toHaveAttribute(
+      "href",
+      "/culture?q=Dasara&region=Old+Mysuru&district=mysuru&page=3"
+    );
+    const prevLink = screen.getByRole("link", { name: "Previous" });
+    expect(prevLink).toHaveAttribute(
+      "href",
+      "/culture?q=Dasara&region=Old+Mysuru&district=mysuru&page=1"
+    );
   });
 });

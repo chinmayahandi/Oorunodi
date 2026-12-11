@@ -213,7 +213,7 @@ class PublicServiceDetail(PublicServiceSummary):
     related_services: list[PublicServiceSummary] = Field(default_factory=list)
     nearby_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
     booking_status_notice: str = (
-        "Online availability checks and bookings launch in Phase 7. This page displays verified Phase 3 service information."
+        "Online reservations and instant availability checks will be available here soon."
     )
 
 

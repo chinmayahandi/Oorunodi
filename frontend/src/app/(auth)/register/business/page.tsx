@@ -8,8 +8,7 @@ export default function BusinessOwnerRegisterPage() {
       maxWidth="lg"
       badge={<Badge variant="sunset">Business Owner Registration</Badge>}
       title="Create a Business Owner Account"
-      titleKn="ಸ್ಥಳೀಯ ಪ್ರವಾಸಿ ಉದ್ಯಮಿ ಖಾತೆ ನೋಂದಣಿ"
-      subtitle="Register your partner account first. Detailed business category verification activates in Phase 4."
+      subtitle="Create your partner account to prepare your business profile and verification documents."
     >
       <RoleRegistrationForm role="business_owner" />
     </AuthCardLayout>

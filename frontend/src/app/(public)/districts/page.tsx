@@ -42,16 +42,6 @@ export default async function DistrictsDirectoryPage({
   const items = data?.items ?? [];
   const meta = data?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
 
-  const buildPageHref = (targetPage: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (region) params.set("region", region);
-    if (tourismType) params.set("tourism_type", tourismType);
-    if (sort) params.set("sort", sort);
-    params.set("page", String(targetPage));
-    return `/districts?${params.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-8">
@@ -66,7 +56,6 @@ export default async function DistrictsDirectoryPage({
           <SectionHeading
             eyebrow="Official Karnataka Master Directory"
             title="Districts of Karnataka"
-            titleKn="ಕರ್ನಾಟಕದ ಜಿಲ್ಲೆಗಳ ಕೈಪಿಡಿ"
             description="Browse all 31 Karnataka districts. Hampi is represented as a UNESCO destination within Vijayanagara district."
           />
         </div>
@@ -146,7 +135,8 @@ export default async function DistrictsDirectoryPage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath="/districts"
+              queryParams={{ q, region, tourism_type: tourismType, sort }}
             />
           </>
         ) : (

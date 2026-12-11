@@ -16,20 +16,20 @@ import { getPublicHome } from "@/services/public.service";
 export const metadata: Metadata = {
   title: "Explore Karnataka",
   description:
-    "Explore Karnataka's districts, pilot tourist destinations (Mysuru, Hampi in Vijayanagara, Kodagu), tourism themes, and interactive map.",
+    "Explore Karnataka's districts, popular tourist destinations (Mysuru, Hampi in Vijayanagara, Kodagu), tourism themes, and interactive map.",
   alternates: { canonical: "/explore" },
 };
 
 export const dynamic = "force-dynamic";
 
 const TOURISM_THEMES = [
-  { slug: "heritage", label: "Heritage", labelKn: "ಪರಂಪರೆ" },
-  { slug: "nature", label: "Nature & Hills", labelKn: "ಪ್ರಕೃತಿ" },
-  { slug: "coastal", label: "Coastal", labelKn: "ಕರಾವಳಿ" },
-  { slug: "rural", label: "Rural", labelKn: "ಗ್ರಾಮೀಣ" },
-  { slug: "religious", label: "Religious", labelKn: "ಧಾರ್ಮಿಕ" },
-  { slug: "adventure", label: "Adventure", labelKn: "ಸಾಹಸ" },
-  { slug: "cultural", label: "Cultural", labelKn: "ಸಾಂಸ್ಕೃತಿಕ" },
+  { slug: "heritage", label: "Heritage" },
+  { slug: "nature", label: "Nature & Hills" },
+  { slug: "coastal", label: "Coastal" },
+  { slug: "rural", label: "Rural" },
+  { slug: "religious", label: "Religious" },
+  { slug: "adventure", label: "Adventure" },
+  { slug: "cultural", label: "Cultural" },
 ] as const;
 
 export default async function ExploreKarnatakaPage() {
@@ -44,7 +44,6 @@ export default async function ExploreKarnatakaPage() {
             <SectionHeading
               eyebrow="Karnataka Discovery Hub"
               title="Explore Karnataka"
-              titleKn="ಕರ್ನಾಟಕವನ್ನು ಅನ್ವೇಷಿಸಿ"
               description="Navigate districts, taluks, verified tourist destinations, tourism themes, and mapped experiences across Karnataka."
             />
             <div className="flex flex-wrap gap-2">
@@ -75,7 +74,7 @@ export default async function ExploreKarnatakaPage() {
 
         <section className="space-y-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold text-ink">Pilot Districts</h2>
+            <h2 className="font-display text-2xl font-bold text-ink">Featured Districts</h2>
             <Link
               href="/districts"
               className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"

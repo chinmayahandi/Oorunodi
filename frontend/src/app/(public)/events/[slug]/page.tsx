@@ -81,11 +81,6 @@ export default async function EventDetailPage({
               <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
                 {event.title}
               </h1>
-              {event.title_kn && (
-                <p lang="kn" className="font-kannada text-lg font-semibold text-forest">
-                  {event.title_kn}
-                </p>
-              )}
             </div>
 
             <Card>
@@ -94,11 +89,6 @@ export default async function EventDetailPage({
               </CardHeader>
               <CardContent className="space-y-4 text-sm leading-relaxed text-secondary-ink">
                 <p>{event.description}</p>
-                {event.description_kn && (
-                  <p lang="kn" className="font-kannada text-ink">
-                    {event.description_kn}
-                  </p>
-                )}
                 {event.source_reference && (
                   <p className="text-xs text-secondary-ink/80">
                     Official / Cultural Source: {event.source_reference}
@@ -144,10 +134,11 @@ export default async function EventDetailPage({
                 <div className="rounded-xl border border-gold/40 bg-gold/10 p-3 text-xs text-ink">
                   <p className="flex items-center gap-1.5 font-semibold">
                     <Info className="size-3.5 text-forest" />
-                    Event Ticketing Status
+                    Event Passes
                   </p>
                   <p className="mt-1 text-secondary-ink">
-                    Event ticket booking and QR passes will become available in Phase 7.
+                    Online event pass reservations will open soon. Check the venue details above for
+                    official schedule information.
                   </p>
                 </div>
 

@@ -37,18 +37,10 @@ export function DestinationCard({ destination, className }: DestinationCardProps
             <MapPin className="size-3" />
             {destination.district}
           </span>
-          {destination.isPreview && (
-            <span className="rounded-full bg-ink/35 px-2.5 py-0.5 text-[11px] font-medium text-white">
-              Phase 2 Preview
-            </span>
-          )}
         </div>
         <div>
           <p className="text-[11px] font-medium tracking-wide text-white/85 uppercase">
             {destination.region}
-          </p>
-          <p lang="kn" className="font-kannada text-sm font-semibold text-gold">
-            {destination.nameKn}
           </p>
         </div>
       </div>

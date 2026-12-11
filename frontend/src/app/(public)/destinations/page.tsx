@@ -50,16 +50,6 @@ export default async function DestinationsDirectoryPage({
   const items = destData?.items ?? [];
   const meta = destData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
 
-  const buildPageHref = (targetPage: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (district) params.set("district", district);
-    if (talukId) params.set("taluk_id", talukId);
-    if (tourismType) params.set("tourism_type", tourismType);
-    params.set("page", String(targetPage));
-    return `/destinations?${params.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-8">
@@ -74,7 +64,6 @@ export default async function DestinationsDirectoryPage({
           <SectionHeading
             eyebrow="Verified Places Across Karnataka"
             title="Tourist Destinations"
-            titleKn="ಕರ್ನಾಟಕದ ಪ್ರವಾಸಿ ತಾಣಗಳು"
             description="Filter verified destinations by Karnataka district, taluk, and tourism experience type."
           />
         </div>
@@ -155,7 +144,8 @@ export default async function DestinationsDirectoryPage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath="/destinations"
+              queryParams={{ q, district, taluk_id: talukId, tourism_type: tourismType }}
             />
           </>
         ) : (

@@ -81,9 +81,16 @@ export function sanitizeRedirectPath(rawPath: string | null | undefined, fallbac
   return trimmed;
 }
 
-export function resolveDashboardRoute(roles: readonly string[]): `/${DashboardRole}` | "/" {
-  if (roles.includes("admin")) return "/admin";
-  if (roles.includes("business_owner")) return "/business";
-  if (roles.includes("tourist")) return "/tourist";
-  return "/";
+export function resolvePrimaryRole(roles: readonly string[]): DashboardRole | null {
+  if (roles.includes("admin")) return "admin";
+  if (roles.includes("business_owner")) return "business";
+  if (roles.includes("tourist")) return "tourist";
+  return null;
+}
+
+export function resolveDashboardRoute(
+  roles: readonly string[]
+): `/${DashboardRole}` | "/unauthorized" {
+  const primary = resolvePrimaryRole(roles);
+  return primary ? `/${primary}` : "/unauthorized";
 }

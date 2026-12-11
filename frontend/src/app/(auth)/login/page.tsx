@@ -12,17 +12,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/hooks/use-auth";
-import { useLocale } from "@/hooks/use-locale";
 import { useToast } from "@/hooks/use-toast";
 import {
   isValidEmail,
   resolveDashboardRoute,
+  resolvePrimaryRole,
   sanitizeRedirectPath,
 } from "@/lib/auth-validation";
 import {
   AuthServiceError,
+  checkAdminAccess,
   fetchAuthMeWithRefresh,
   formatAuthError,
+  getMfaAssuranceLevel,
   loginWithPassword,
   logoutAccount,
 } from "@/services/auth.service";
@@ -30,8 +32,7 @@ import {
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { status, profile, refreshProfile } = useAuth();
-  const { t } = useLocale();
+  const { status, profile, accessToken, refreshProfile } = useAuth();
   const { toast } = useToast();
 
   const [email, setEmail] = useState("");
@@ -43,21 +44,39 @@ function LoginFormContent() {
   const reason = searchParams.get("reason");
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "");
 
-  // Redirect already-authenticated non-admin sessions cleanly without loops
+  // Route already-authenticated sessions using database-verified role precedence
   useEffect(() => {
-    if (status === "authenticated" && profile && !submitting) {
-      if (profile.roles.includes("admin")) {
-        return;
-      }
-      const target =
-        nextPath && !nextPath.startsWith("/admin")
-          ? nextPath
-          : resolveDashboardRoute(profile.roles);
-      if (target && target !== "/login") {
-        router.replace(target);
-      }
+    if (status !== "authenticated" || !profile || submitting) return;
+
+    const primaryRole = resolvePrimaryRole(profile.roles);
+    if (!primaryRole) {
+      router.replace("/unauthorized?reason=missing_role");
+      return;
     }
-  }, [status, profile, submitting, nextPath, router]);
+
+    if (primaryRole === "admin") {
+      getMfaAssuranceLevel()
+        .then(async (aal) => {
+          if (aal.currentLevel === "aal2" && accessToken) {
+            await checkAdminAccess(accessToken).catch(() => undefined);
+            router.replace("/admin");
+          } else {
+            router.replace("/admin/login?mfa=required");
+          }
+        })
+        .catch(() => {
+          router.replace("/admin/login?mfa=required");
+        });
+      return;
+    }
+
+    const defaultDestination = resolveDashboardRoute(profile.roles);
+    const target =
+      nextPath && !nextPath.startsWith("/admin") ? nextPath : defaultDestination;
+    if (target && target !== "/login") {
+      router.replace(target);
+    }
+  }, [status, profile, accessToken, submitting, nextPath, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,12 +102,34 @@ function LoginFormContent() {
       }
       signedInSupabase = true;
 
-      const { response: profileRes } = await fetchAuthMeWithRefresh(token);
+      const { response: profileRes, accessToken: freshToken } =
+        await fetchAuthMeWithRefresh(token);
       const roles = profileRes.data.roles;
+      const primaryRole = resolvePrimaryRole(roles);
 
-      if (roles.includes("admin")) {
+      if (!primaryRole) {
         await logoutAccount();
-        router.push("/admin/login");
+        router.replace("/unauthorized?reason=missing_role");
+        return;
+      }
+
+      if (primaryRole === "admin") {
+        const aal = await getMfaAssuranceLevel();
+        await refreshProfile();
+        if (aal.currentLevel === "aal2") {
+          await checkAdminAccess(freshToken);
+          toast({
+            title: "Administrator signed in",
+            description: `Welcome back, ${profileRes.data.full_name}.`,
+            variant: "success",
+          });
+          router.push("/admin");
+          router.refresh();
+          return;
+        }
+        // Preserve the verified AAL1 session and complete MFA directly on /admin/login
+        router.push("/admin/login?mfa=pending");
+        router.refresh();
         return;
       }
 
@@ -106,7 +147,6 @@ function LoginFormContent() {
       router.refresh();
     } catch (err) {
       if (signedInSupabase) {
-        // Clear stale partial session if backend verification/profile check rejected
         await logoutAccount().catch(() => undefined);
       }
       const formatted = formatAuthError(err);
@@ -119,15 +159,14 @@ function LoginFormContent() {
 
   return (
     <AuthCardLayout
-      badge={<Badge variant="forest">Tourist &amp; Business Login</Badge>}
-      title={t("Sign in to OoruNodi", "ಊರು ನೋಡಿಗೆ ಲಾಗಿನ್ ಆಗಿ")}
-      titleKn="ಪ್ರವಾಸಿಗರು ಮತ್ತು ಸ್ಥಳೀಯ ಉದ್ಯಮಿಗಳ ಪ್ರವೇಶ"
-      subtitle="Access your tourist portal or business owner account using your verified email and password."
+      badge={<Badge variant="forest">Account Sign In</Badge>}
+      title="Sign in to OoruNodi"
+      subtitle="Access your tourist or business owner portal using your registered email and password."
     >
       <div className="space-y-4">
         {reason === "auth_required" && (
           <div className="rounded-xl border border-coastal/30 bg-coastal/8 p-3 text-xs text-ink">
-            Please sign in with an authorized account to access that workspace.
+            Please sign in with an authorized account to access that portal.
           </div>
         )}
 
@@ -202,7 +241,7 @@ function LoginFormContent() {
               className="inline-flex items-center gap-1 font-medium text-secondary-ink hover:text-ink"
             >
               <ShieldCheck className="size-3.5 text-forest" />
-              Administrator Login (MFA Required)
+              Administrator Sign In
             </Link>
           </p>
         </div>

@@ -37,12 +37,11 @@ export default async function CategoriesIndexPage() {
     <div className="py-10 sm:py-14">
       <Container className="space-y-10">
         <div className="space-y-4">
-          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Service Categories" }]} />
+          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Experiences" }]} />
           <SectionHeading
-            eyebrow="Unified OoruNodi Taxonomy"
-            title="Tourism Service Categories"
-            titleKn="ಕರ್ನಾಟಕದ ಎಂಟು ಪ್ರವಾಸಿ ಸೇವಾ ವಿಭಾಗಗಳು"
-            description="Browse all eight approved local tourism service categories. Only services published by verified local businesses appear publicly."
+            eyebrow="Curated Local Experiences"
+            title="Explore by Experience Category"
+            description="Browse all eight tourism service categories across Karnataka. Only services published by verified local businesses appear publicly."
           />
         </div>
 

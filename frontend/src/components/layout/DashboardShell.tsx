@@ -7,20 +7,25 @@ import {
   Activity,
   ArrowLeft,
   BadgeCheck,
+  Bell,
   Bookmark,
+  Briefcase,
   CalendarCheck,
   ClipboardList,
   Flag,
-  Globe,
+  HelpCircle,
   IndianRupee,
   Layers,
   LayoutDashboard,
   LogOut,
   Map,
   Menu,
+  MessageSquareWarning,
+  Settings,
   ShieldCheck,
   Store,
   User,
+  Users,
   X,
 } from "lucide-react";
 
@@ -30,7 +35,6 @@ import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { DASHBOARD_NAVIGATION } from "@/config/site";
 import { useAuth } from "@/hooks/use-auth";
-import { useLocale } from "@/hooks/use-locale";
 import type { BreadcrumbEntry, DashboardRole } from "@/types/navigation";
 
 const ICON_COMPONENTS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -47,6 +51,12 @@ const ICON_COMPONENTS: Record<string, React.ComponentType<{ className?: string }
   Layers,
   Flag,
   Activity,
+  Bell,
+  HelpCircle,
+  Settings,
+  Users,
+  Briefcase,
+  MessageSquareWarning,
 };
 
 export interface DashboardShellProps {
@@ -58,7 +68,6 @@ export interface DashboardShellProps {
 export function DashboardShell({ role, breadcrumbs, children }: DashboardShellProps) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { locale, toggleLocale } = useLocale();
   const { status, profile, signOut } = useAuth();
   const config = DASHBOARD_NAVIGATION[role];
 
@@ -78,8 +87,8 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
             <div
               key={item.id}
               aria-disabled="true"
-              title={`${item.label} — Scheduled for ${item.badge ?? "upcoming phase"}`}
-              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-secondary-ink/75"
+              title={`${item.label} — Coming soon`}
+              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium text-secondary-ink/70"
             >
               <span className="inline-flex items-center gap-2.5 truncate">
                 <Icon className="size-4 shrink-0" />
@@ -99,10 +108,10 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
             key={item.id}
             href={item.href}
             onClick={onNavigate}
-            className="flex items-center justify-between gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-semibold text-deep-green"
+            className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-secondary hover:text-deep-green"
           >
             <span className="inline-flex items-center gap-2.5">
-              <Icon className="size-4 shrink-0" />
+              <Icon className="size-4 shrink-0 text-forest" />
               <span>{item.label}</span>
             </span>
           </Link>
@@ -133,17 +142,23 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
                 <X className="size-4" />
               </button>
             </div>
-            <div className="mt-4">
+            <div className="mt-4 flex-1 overflow-y-auto">
               <p className="mb-2 px-3 text-[11px] font-bold tracking-wider text-secondary-ink uppercase">
                 {config.accentLabel}
               </p>
               {renderNavItems(() => setSidebarOpen(false))}
             </div>
-            <div className="mt-auto border-t border-border pt-4">
+            <div className="mt-4 space-y-2 border-t border-border pt-4">
+              {status === "authenticated" && (
+                <Button variant="ghost" size="sm" className="w-full justify-start" onClick={handleSignOut}>
+                  <LogOut className="size-3.5" />
+                  Logout
+                </Button>
+              )}
               <Button variant="secondary" size="sm" className="w-full" asChild>
                 <Link href="/">
                   <ArrowLeft className="size-3.5" />
-                  Back to Public Portal
+                  Back to Website
                 </Link>
               </Button>
             </div>
@@ -154,7 +169,7 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
       <div className="mx-auto flex max-w-[1440px]">
         {/* Desktop Persistent Sidebar */}
         <aside className="hidden min-h-screen w-68 shrink-0 flex-col border-r border-border bg-white p-5 lg:flex">
-          <OoruNodiBrand size="sm" showKannada />
+          <OoruNodiBrand size="sm" />
           <div className="mt-6 rounded-xl bg-secondary/70 p-3">
             <p className="text-[11px] font-bold tracking-wider text-forest uppercase">
               {config.accentLabel}
@@ -162,21 +177,24 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
             <p className="mt-0.5 text-sm font-bold text-ink">{config.title}</p>
           </div>
 
-          <div className="mt-5 flex-1">
+          <div className="mt-5 flex-1 overflow-y-auto">
             <p className="mb-2 px-3 text-[11px] font-bold tracking-wider text-secondary-ink uppercase">
-              Navigation
+              Menu
             </p>
             {renderNavItems()}
           </div>
 
-          <div className="border-t border-border pt-4">
-            <p className="mb-3 text-xs text-secondary-ink">
-              Phase 1 layout shell. Role authentication activates in Phase 2.
-            </p>
+          <div className="space-y-2 border-t border-border pt-4">
+            {status === "authenticated" && (
+              <Button variant="ghost" size="sm" className="w-full justify-start" onClick={handleSignOut}>
+                <LogOut className="size-3.5" />
+                Logout
+              </Button>
+            )}
             <Button variant="secondary" size="sm" className="w-full" asChild>
               <Link href="/">
                 <ArrowLeft className="size-3.5" />
-                Public Portal
+                Public Website
               </Link>
             </Button>
           </div>
@@ -201,18 +219,7 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={toggleLocale}
-                  aria-label="Toggle language"
-                >
-                  <Globe className="size-4 text-forest" />
-                  <span className="hidden sm:inline">
-                    {locale === "en" ? "ಕನ್ನಡ" : "English"}
-                  </span>
-                </Button>
-                {status === "authenticated" && profile ? (
+                {status === "authenticated" && profile && (
                   <>
                     <Badge variant="forest" className="hidden sm:inline-flex">
                       {profile.full_name}
@@ -222,8 +229,6 @@ export function DashboardShell({ role, breadcrumbs, children }: DashboardShellPr
                       Logout
                     </Button>
                   </>
-                ) : (
-                  <Badge variant="gold">Protected Shell</Badge>
                 )}
               </div>
             </div>

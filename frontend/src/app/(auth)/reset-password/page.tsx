@@ -70,7 +70,6 @@ function ResetPasswordContent() {
     <AuthCardLayout
       badge={<Badge variant="coastal">Set New Password</Badge>}
       title="Reset your password"
-      titleKn="ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸಿ"
       subtitle="Choose a strong new password for your OoruNodi account."
     >
       <div className="space-y-4">

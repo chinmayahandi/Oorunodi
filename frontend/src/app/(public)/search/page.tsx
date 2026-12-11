@@ -18,7 +18,7 @@ import { getPublicDistricts, searchPublicContent } from "@/services/public.servi
 export const metadata: Metadata = {
   title: "Search Karnataka Tourism",
   description:
-    "Search across Karnataka districts, destinations, verified local businesses, services, cultural traditions, and events in English and Kannada.",
+    "Search across Karnataka districts, destinations, verified local businesses, experiences, cultural traditions, and events.",
   alternates: { canonical: "/search" },
 };
 
@@ -64,17 +64,6 @@ export default async function SearchResultsPage({
   const meta = resultsData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
   const districts = districtsData?.items ?? [];
 
-  const buildPageHref = (targetPage: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (entityType) params.set("entity_type", entityType);
-    if (district) params.set("district", district);
-    if (category) params.set("category", category);
-    if (sort) params.set("sort", sort);
-    params.set("page", String(targetPage));
-    return `/search?${params.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-8">
@@ -86,10 +75,9 @@ export default async function SearchResultsPage({
             ]}
           />
           <SectionHeading
-            eyebrow="Global Tourism Search"
+            eyebrow="Explore Karnataka"
             title={q ? `Search Results for "${q}"` : "Search OoruNodi"}
-            titleKn="ಕರ್ನಾಟಕ ಪ್ರವಾಸೋದ್ಯಮ ಹುಡುಕಾಟ"
-            description="Search published Karnataka districts, tourist destinations, verified businesses, services, cultural traditions, and events in English or Kannada."
+            description="Search Karnataka districts, tourist destinations, verified businesses, local experiences, cultural heritage, and events."
           />
         </div>
 
@@ -207,11 +195,6 @@ export default async function SearchResultsPage({
                         )}
                       </div>
                       <h2 className="text-base font-bold text-ink">{item.title}</h2>
-                      {item.title_kn && (
-                        <p lang="kn" className="font-kannada text-xs font-semibold text-forest">
-                          {item.title_kn}
-                        </p>
-                      )}
                       {item.subtitle && (
                         <p className="line-clamp-2 text-xs leading-relaxed text-secondary-ink">
                           {item.subtitle}
@@ -233,7 +216,8 @@ export default async function SearchResultsPage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath="/search"
+              queryParams={{ q, entity_type: entityType, district, category, sort }}
             />
           </>
         ) : (

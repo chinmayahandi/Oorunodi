@@ -11,7 +11,6 @@ export default function RegisterChoicePage() {
       maxWidth="lg"
       badge={<Badge variant="forest">Choose Account Type</Badge>}
       title="Join OoruNodi"
-      titleKn="ಊರು ನೋಡಿ ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಖಾತೆ ತೆರೆಯಿರಿ"
       subtitle="Select the account type that matches how you use OoruNodi across Karnataka."
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -91,18 +91,6 @@ export default async function CategoryDetailPage({
   const items = filteredServices?.items ?? [];
   const meta = filteredServices?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
 
-  const buildPageHref = (targetPage: number) => {
-    const p = new URLSearchParams();
-    if (q) p.set("q", q);
-    if (district) p.set("district", district);
-    if (maxPriceInr) p.set("max_price", maxPriceInr);
-    if (difficulty) p.set("difficulty", difficulty);
-    if (language) p.set("language", language);
-    if (capacity) p.set("capacity", capacity);
-    p.set("page", String(targetPage));
-    return `/categories/${slug}?${p.toString()}`;
-  };
-
   return (
     <div className="py-10 sm:py-14">
       <Container className="space-y-8">
@@ -225,13 +213,21 @@ export default async function CategoryDetailPage({
             <PaginationLinks
               page={meta.page}
               totalPages={meta.total_pages}
-              buildHref={buildPageHref}
+              basePath={`/categories/${slug}`}
+              queryParams={{
+                q,
+                district,
+                max_price: maxPriceInr,
+                difficulty,
+                language,
+                capacity,
+              }}
             />
           </>
         ) : (
           <EmptyState
             title={`No published ${catInfo.name.toLowerCase()} listings yet`}
-            description="Only services published by verified local businesses appear here. Business verification and service publishing activate in Phases 4 and 5."
+            description="Only services published by verified local businesses appear here. Check back soon as local Karnataka partners complete verification."
           />
         )}
       </Container>

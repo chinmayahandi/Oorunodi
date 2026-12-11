@@ -27,12 +27,7 @@ export function LoadingScreen({
       <div className="flex size-12 items-center justify-center rounded-2xl bg-forest/10 text-forest">
         <Loader2 className="size-6 animate-spin" />
       </div>
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-ink">{label}</p>
-        <p lang="kn" className="font-kannada text-xs text-secondary-ink">
-          ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ — ಕರ್ನಾಟಕ ಪ್ರವಾಸಿ ಪೋರ್ಟಲ್ ಸಿದ್ಧವಾಗುತ್ತಿದೆ
-        </p>
-      </div>
+      <p className="text-sm font-semibold text-ink">{label}</p>
     </div>
   );
 }

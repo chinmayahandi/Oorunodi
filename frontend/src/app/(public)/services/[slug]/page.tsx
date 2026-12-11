@@ -185,9 +185,12 @@ export default async function ServiceDetailPage({
                   <div className="rounded-xl border border-gold/50 bg-gold/12 p-3.5 text-xs leading-relaxed text-ink">
                     <p className="inline-flex items-center gap-1.5 font-semibold">
                       <CalendarClock className="size-4 text-forest" />
-                      Online Bookings Launching in Phase 7
+                      Online Bookings Launching Soon
                     </p>
-                    <p className="mt-1 text-secondary-ink">{service.booking_status_notice}</p>
+                    <p className="mt-1 text-secondary-ink">
+                      Direct online reservation requests and secure payments will be available here
+                      soon.
+                    </p>
                   </div>
 
                   {service.business_slug && (

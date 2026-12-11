@@ -70,8 +70,8 @@ async def get_business_onboarding_status(
         approved_businesses=approved_count,
         businesses=businesses,
         next_phase_notice=(
-            "Full business category onboarding, document verification submission, and admin "
-            "approval workflows activate in Phase 4."
+            "Your business owner account is active. Complete business category registration and "
+            "verification review are required before your listing appears publicly."
         ),
     )
     return success_response(
