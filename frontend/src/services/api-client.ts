@@ -42,7 +42,7 @@ export interface RequestOptions {
   };
 }
 
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 25000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -186,13 +186,15 @@ export class ApiClient {
           }
         } else if (err instanceof Error && err.name === "AbortError") {
           lastError = new ApiClientError({
-            message: `Request timed out after ${timeoutMs}ms while contacting OoruNodi API.`,
+            message:
+              "The OoruNodi server took too long to respond (it may be waking up). Please try again in a moment.",
             code: "REQUEST_TIMEOUT",
             isTimeout: true,
           });
         } else {
           lastError = new ApiClientError({
-            message: "Unable to connect to the OoruNodi backend server. Ensure FastAPI is running.",
+            message:
+              "Unable to connect to the OoruNodi server right now. Please try again in a few moments.",
             code: "NETWORK_ERROR",
             isNetworkError: true,
           });

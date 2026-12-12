@@ -68,7 +68,7 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
         role: input.role,
         terms_accepted: true,
       },
-      { timeoutMs: 15000 }
+      { timeoutMs: 30000 }
     );
     return {
       userId: res.data.user_id,
@@ -115,7 +115,7 @@ export async function resendVerificationEmail(email: string): Promise<void> {
     await apiClient.post<{ status: string }>(
       "/auth/resend-verification",
       { email: email.trim().toLowerCase() },
-      { timeoutMs: 15000 }
+      { timeoutMs: 30000 }
     );
   } catch (err) {
     if (err instanceof ApiClientError) {
@@ -133,7 +133,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     await apiClient.post<{ status: string }>(
       "/auth/forgot-password",
       { email: email.trim().toLowerCase() },
-      { timeoutMs: 15000 }
+      { timeoutMs: 30000 }
     );
   } catch (err) {
     if (err instanceof ApiClientError) {
@@ -215,7 +215,7 @@ export async function verifyTotpCode(factorId: string, code: string) {
 
 // FastAPI Verified Backend Endpoints
 export function fetchAuthMe(accessToken: string): Promise<ApiResponse<UserProfile>> {
-  return apiClient.get<UserProfile>("/auth/me", { accessToken });
+  return apiClient.get<UserProfile>("/auth/me", { accessToken, timeoutMs: 30000 });
 }
 
 export async function fetchAuthMeWithRefresh(
@@ -273,7 +273,8 @@ export function formatAuthError(err: unknown): { message: string; needsVerificat
       case "NETWORK_ERROR":
       case "REQUEST_TIMEOUT":
         return {
-          message: "Temporary server connection failure. Please check that the backend is running and retry.",
+          message:
+            "Unable to reach the OoruNodi server right now. If the backend is waking up, please wait a few seconds and retry.",
           needsVerification: false,
         };
       default:

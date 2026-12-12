@@ -90,7 +90,7 @@ export function BackendHealthCard() {
             title="Backend API connection unavailable"
             message={
               errorMessage ??
-              "Could not reach the FastAPI server. Start Uvicorn on port 8000 and retry."
+              "Could not reach the OoruNodi backend service right now. Please try again in a few moments."
             }
             code={errorCode}
             isConnectionError

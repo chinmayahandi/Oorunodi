@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     APP_ENV: Literal["development", "staging", "production", "test"] = "development"
     DEBUG: bool = True
     FRONTEND_URL: str = Field(default="http://localhost:3000")
+    ALLOWED_CORS_ORIGINS: str = Field(default="")
     API_V1_PREFIX: str = Field(default="/api/v1")
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     DB_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0.5, le=60.0)
@@ -144,7 +145,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_sender_domains(self) -> "Settings":
-        """Ensure all configured sender identities belong to the verified sending domain."""
+        """Ensure sender domains match verified domain and production URLs never leak localhost."""
         expected_suffix = f"@{self.RESEND_SENDING_DOMAIN}"
         sender_fields = (
             ("EMAIL_FROM_AUTH", str(self.EMAIL_FROM_AUTH)),
@@ -160,6 +161,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"{field_name} ({address}) must belong to RESEND_SENDING_DOMAIN ({self.RESEND_SENDING_DOMAIN})."
                 )
+        for origin in (self.FRONTEND_URL, *(self.ALLOWED_CORS_ORIGINS.split(",") if self.ALLOWED_CORS_ORIGINS else ())):
+            if origin.strip() == "*":
+                raise ValueError("Wildcard '*' CORS origin is forbidden when credentials are enabled.")
+        if self.APP_ENV == "production" and (
+            "localhost" in self.APP_PUBLIC_URL.lower() or "127.0.0.1" in self.APP_PUBLIC_URL
+        ):
+            self.APP_PUBLIC_URL = self.PRODUCTION_APP_URL.rstrip("/")
         return self
 
     @field_validator("API_V1_PREFIX")
@@ -194,12 +202,24 @@ class Settings(BaseSettings):
     @computed_field
     @property
     def cors_origins(self) -> list[str]:
-        """Compute allowed CORS origins from FRONTEND_URL and local dev aliases."""
-        origins = [self.FRONTEND_URL.rstrip("/")]
+        """Compute explicit allowed CORS origins (never wildcard '*') across dev and production."""
+        candidates: list[str] = [self.FRONTEND_URL]
+        if self.ALLOWED_CORS_ORIGINS:
+            candidates.extend(item for item in self.ALLOWED_CORS_ORIGINS.split(","))
+        if self.APP_ENV == "production":
+            prod_origin = self.PRODUCTION_APP_URL.rstrip("/")
+            candidates.append(prod_origin)
+            if prod_origin.startswith("https://") and not prod_origin.startswith("https://www."):
+                candidates.append(prod_origin.replace("https://", "https://www.", 1))
         if self.APP_ENV in ("development", "test"):
-            for local_origin in ("http://localhost:3000", "http://127.0.0.1:3000"):
-                if local_origin not in origins:
-                    origins.append(local_origin)
+            candidates.extend(["http://localhost:3000", "http://127.0.0.1:3000"])
+
+        origins: list[str] = []
+        for raw in candidates:
+            cleaned = raw.strip().rstrip("/")
+            if not cleaned or cleaned == "*" or cleaned in origins:
+                continue
+            origins.append(cleaned)
         return origins
 
     @computed_field
