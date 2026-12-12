@@ -20,12 +20,12 @@
 | Backend Resend API Configuration | **PASS** | `RESEND_API_KEY` active server-side (`integrations_configured.resend = true`) |
 | 8 `[TEST]` Template Previews via Resend | **PASS** | All 8 emails accepted & confirmed `last_event: delivered` in Resend logs |
 | Supabase `email_events` & `email_delivery_logs` Tables | **PASS** | Present and accessible via service role in live Supabase |
-| Auth Signup / Token / Callback / Password-Changed Code | **PASS** | Tested callback error handling, open-redirect guard, and unauth `401` enforcement |
-| Supabase Custom SMTP (`smtp.resend.com:465`) | **BLOCKED** | Live signup probe did **not** appear in Resend `Emails.list()` — Supabase Dashboard Custom SMTP still needs manual activation |
-| Live Supabase SMTP Verification & Recovery Inbox Flow | **BLOCKED** | Waiting for manual Supabase Dashboard Custom SMTP activation |
+| Send Email Auth Hook Edge Function & Signature Tests | **PASS** | Built (`supabase/functions/send-email/`), Standard Webhooks HMAC verified (`19/19` Vitest pass, `0` TS/ESLint errors) |
+| Hosted Edge Function Deployment & Auth Hook Enablement | **BLOCKED** | Supabase CLI / `SUPABASE_ACCESS_TOKEN` not authenticated on this machine; awaiting user deployment (`docs/RESEND_SEND_EMAIL_HOOK.md`) |
+| Live Auth Hook Verification & Recovery Inbox Flow | **BLOCKED** | Waiting for hosted `send-email` Edge Function deployment + Dashboard Hook activation |
 | Live Existing Account Logins (Tourist / Business / Admin MFA) | **NOT TESTED** | Passwords for existing user accounts not modified or prompted; RBAC/MFA verified via automated `pytest` |
 
-*(Per policy: integration is reported honestly with **BLOCKED** remaining dashboard configuration rather than falsely marked complete until live Supabase Custom SMTP routing is switched on.)*
+*(Updated for direct Resend API delivery via the official Supabase Send Email Auth Hook — Custom SMTP is intentionally skipped/not used.)*
 
 ---
 
@@ -64,26 +64,11 @@
 
 ---
 
-## 3. Supabase Custom SMTP Status — **BLOCKED (Manual Dashboard Action Required)**
+## 3. Supabase Send Email Auth Hook Status — **BLOCKED (Deployment Authorization Needed)**
 
-A live signup probe (`chnmhandi+smtpprobe1@gmail.com`, cleaned up immediately afterward without modifying `chnmhandi@gmail.com`) succeeded in Supabase Auth (`SIGNUP_PROBE: True`), then checked `resend.Emails.list()` after 5 seconds: **`NEW_RESEND_EMAILS_AFTER_SIGNUP: []`**. This proves Supabase Auth is still sending via its built-in default mailer rather than Resend SMTP.
+Direct Resend API delivery without SMTP is implemented in [supabase/functions/send-email/](file:///d:/OoruNodi/supabase/functions/send-email/index.ts) (`verify_jwt = false` + Standard Webhooks `SEND_EMAIL_HOOK_SECRET` verification + rate limits in [supabase/config.toml](file:///d:/OoruNodi/supabase/config.toml)). Because `supabase` CLI / `SUPABASE_ACCESS_TOKEN` is not logged in on this workstation, deploying the Edge Function and enabling **Authentication -> Hooks -> Send Email Hook** requires your Supabase authorization (see [RESEND_SEND_EMAIL_HOOK.md](file:///d:/OoruNodi/docs/RESEND_SEND_EMAIL_HOOK.md) for the exact 4-step deployment commands).
 
-**Required Manual Steps in Supabase Dashboard:**
-1. Open **Supabase Dashboard -> Authentication -> SMTP Settings -> Enable Custom SMTP**:
-   - **Host:** `smtp.resend.com`
-   - **Port:** `465`
-   - **Username:** `resend`
-   - **Password:** Your dedicated Resend **Sending-only** API key (recommended separate key for Supabase SMTP)
-   - **Sender Name:** `OoruNodi`
-   - **Sender Email:** `auth@oorunodi.online` (must use verified domain `oorunodi.online`)
-2. Open **Supabase Dashboard -> Authentication -> URL Configuration**:
-   - **Site URL:** `http://localhost:3000`
-   - **Redirect URLs:** `http://localhost:3000/auth/callback`, `http://localhost:3000/reset-password`, `http://127.0.0.1:3000/auth/callback`, `http://127.0.0.1:3000/reset-password`
-3. Open **Supabase Dashboard -> Authentication -> Email Templates** and paste:
-   - **Confirm signup** (`Verify your email address | OoruNodi`): [confirmation.html](file:///d:/OoruNodi/supabase/templates/confirmation.html)
-   - **Reset password** (`Reset your OoruNodi password`): [recovery.html](file:///d:/OoruNodi/supabase/templates/recovery.html)
-   - **Change email address** (`Confirm your new OoruNodi email address`): [email_change.html](file:///d:/OoruNodi/supabase/templates/email_change.html)
-   - **Invite user** (`Your OoruNodi administrator invitation`): [invitation.html](file:///d:/OoruNodi/supabase/templates/invitation.html)
+*(Previous SMTP check note preserved for audit trail: `chnmhandi+smtpprobe1@gmail.com` signup confirmed Supabase built-in mailer was still active until the Send Email Auth Hook is deployed and enabled.)*
 
 ---
 
