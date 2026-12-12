@@ -7,6 +7,7 @@ import logging
 from typing import Literal
 
 from fastapi import status
+import httpx
 from supabase import Client, ClientOptions, create_client
 
 from app.core.config import Settings, get_settings
@@ -26,10 +27,14 @@ class IntegrationHealthResult:
 
 @lru_cache(maxsize=8)
 def _cached_client(url: str, key: str, timeout: float, _key_digest: str) -> Client:
-    """Reuse persistent Supabase httpx client pools across requests."""
+    """Reuse persistent Supabase httpx client pools across requests safely without HTTP/2 stream stalls."""
+    http_client = httpx.Client(
+        http2=False,
+        timeout=httpx.Timeout(connect=5.0, read=timeout, write=timeout, pool=timeout),
+        limits=httpx.Limits(max_connections=30, max_keepalive_connections=15),
+    )
     options = ClientOptions(
-        postgrest_client_timeout=timeout,
-        storage_client_timeout=timeout,
+        httpx_client=http_client,
         auto_refresh_token=False,
         persist_session=False,
     )

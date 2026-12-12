@@ -101,9 +101,8 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
       });
 
       const emailParam = encodeURIComponent(email.trim().toLowerCase());
-      const needsConfirm = !data.session;
       router.push(
-        needsConfirm
+        data.requiresEmailVerification
           ? `/verify-email?email=${emailParam}&role=${role}`
           : isBusiness
             ? "/business"
@@ -111,14 +110,18 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
       );
     } catch (err) {
       if (err instanceof AuthServiceError) {
-        const isDuplicate =
-          err.message.toLowerCase().includes("already") ||
-          err.code.toLowerCase().includes("exists");
-        setSubmitError(
-          isDuplicate
-            ? "An account with this email address already exists. Please sign in or reset your password."
-            : err.message
-        );
+        if (err.code === "USER_PENDING_VERIFICATION") {
+          setSubmitError(err.message);
+        } else {
+          const isDuplicate =
+            err.message.toLowerCase().includes("already") ||
+            err.code.toLowerCase().includes("exists");
+          setSubmitError(
+            isDuplicate
+              ? "An account with this email address already exists. Please sign in or reset your password."
+              : err.message
+          );
+        }
       } else {
         setSubmitError("Registration could not be completed. Please try again.");
       }

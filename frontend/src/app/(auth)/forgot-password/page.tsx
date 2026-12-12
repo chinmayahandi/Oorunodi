@@ -34,7 +34,14 @@ export default function ForgotPasswordPage() {
       // Always display a generic response to avoid account enumeration
       setSubmitted(true);
     } catch (err) {
-      if (err instanceof AuthServiceError && err.code === "SUPABASE_NOT_CONFIGURED") {
+      if (
+        err instanceof AuthServiceError &&
+        (err.code === "SUPABASE_NOT_CONFIGURED" ||
+          err.code === "RATE_LIMITED" ||
+          err.code === "CAPTCHA_REQUIRED" ||
+          err.code === "NETWORK_ERROR" ||
+          err.code === "REQUEST_TIMEOUT")
+      ) {
         setErrorMsg(err.message);
       } else {
         // Generic response preserves privacy even if address is absent

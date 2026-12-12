@@ -1,4 +1,3 @@
-import { env } from "@/config/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ApiClientError, apiClient } from "@/services/api-client";
 import type {
@@ -42,37 +41,51 @@ function requireSupabaseClient() {
   return client;
 }
 
-export async function registerAccount(input: RegisterAccountInput) {
-  const supabase = requireSupabaseClient();
-  const redirectTo = `${env.appUrl}/auth/callback?next=/login`;
+export interface RegisterAccountResult {
+  userId: string;
+  email: string;
+  role: PublicSignupRole;
+  requiresEmailVerification: boolean;
+  verificationEmailStatus: string;
+}
 
-  const { data, error } = await supabase.auth.signUp({
-    email: input.email.trim().toLowerCase(),
-    password: input.password,
-    options: {
-      emailRedirectTo: redirectTo,
-      data: {
+export async function registerAccount(input: RegisterAccountInput): Promise<RegisterAccountResult> {
+  try {
+    const res = await apiClient.post<{
+      user_id: string;
+      email: string;
+      role: PublicSignupRole;
+      requires_email_verification: boolean;
+      verification_email_status: string;
+    }>(
+      "/auth/register",
+      {
         full_name: input.fullName.trim(),
+        email: input.email.trim().toLowerCase(),
         phone: input.phone?.trim() || null,
+        password: input.password,
         preferred_language: input.preferredLanguage,
-        requested_role: input.role,
+        role: input.role,
+        terms_accepted: true,
       },
-    },
-  });
-
-  if (error) {
-    throw new AuthServiceError(error.message, error.code ?? "SIGNUP_FAILED");
-  }
-
-  // Supabase GoTrue returns an empty identities array when email already exists and confirmations are on
-  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      { timeoutMs: 15000 }
+    );
+    return {
+      userId: res.data.user_id,
+      email: res.data.email,
+      role: res.data.role,
+      requiresEmailVerification: res.data.requires_email_verification,
+      verificationEmailStatus: res.data.verification_email_status,
+    };
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      throw new AuthServiceError(err.message, err.code);
+    }
     throw new AuthServiceError(
-      "An account with this email address already exists.",
-      "USER_ALREADY_EXISTS"
+      "Could not complete registration. Please check your connection and try again.",
+      "SIGNUP_FAILED"
     );
   }
-
-  return data;
 }
 
 export async function loginWithPassword(email: string, password: string) {
@@ -98,26 +111,38 @@ export async function logoutAccount(): Promise<void> {
 }
 
 export async function resendVerificationEmail(email: string): Promise<void> {
-  const supabase = requireSupabaseClient();
-  const { error } = await supabase.auth.resend({
-    type: "signup",
-    email: email.trim().toLowerCase(),
-    options: {
-      emailRedirectTo: `${env.appUrl}/auth/callback?next=/login`,
-    },
-  });
-  if (error) {
-    throw new AuthServiceError(error.message, error.code ?? "RESEND_FAILED");
+  try {
+    await apiClient.post<{ status: string }>(
+      "/auth/resend-verification",
+      { email: email.trim().toLowerCase() },
+      { timeoutMs: 15000 }
+    );
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      throw new AuthServiceError(err.message, err.code);
+    }
+    throw new AuthServiceError(
+      "Could not resend verification email. Please try again shortly.",
+      "RESEND_FAILED"
+    );
   }
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const supabase = requireSupabaseClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-    redirectTo: `${env.appUrl}/auth/callback?next=/reset-password`,
-  });
-  if (error) {
-    throw new AuthServiceError(error.message, error.code ?? "RESET_REQUEST_FAILED");
+  try {
+    await apiClient.post<{ status: string }>(
+      "/auth/forgot-password",
+      { email: email.trim().toLowerCase() },
+      { timeoutMs: 15000 }
+    );
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      throw new AuthServiceError(err.message, err.code);
+    }
+    throw new AuthServiceError(
+      "Could not process password recovery request. Please try again.",
+      "RESET_REQUEST_FAILED"
+    );
   }
 }
 

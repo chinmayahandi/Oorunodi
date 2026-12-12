@@ -9,7 +9,7 @@ from email_validator import EmailNotValidError, validate_email
 
 from app.core.config import Settings, get_settings
 from app.integrations.resend_client import ResendClient
-from app.repositories.email_repository import EmailRepository
+from app.repositories.email_repository import EmailRepository, sanitize_email_context
 from app.schemas.email import EmailCategory, EmailSendResult
 from app.services.email_templates import render_notification_email, render_welcome_email
 
@@ -102,16 +102,6 @@ class EmailService:
             ).hexdigest()[:64]
         )
 
-        existing = self._repo.get_by_idempotency(idem_key)
-        if existing and existing.get("delivery_status") in ("accepted", "delivered"):
-            return EmailSendResult(
-                event_id=str(existing["id"]),
-                status=existing["delivery_status"],
-                provider_message_id=existing.get("resend_message_id"),
-                idempotency_key=idem_key,
-                skipped_duplicate=True,
-            )
-
         event_row, created_new = self._repo.create_or_get_pending_event(
             user_id=user_id,
             email_category=category,
@@ -120,7 +110,7 @@ class EmailService:
             recipient_email=normalized_recipient,
             subject=clean_subject,
             idempotency_reference=idem_key,
-            template_context=template_context,
+            template_context=sanitize_email_context(template_context),
         )
         if event_row and not created_new and event_row.get("delivery_status") in ("accepted", "delivered"):
             return EmailSendResult(
@@ -178,6 +168,145 @@ class EmailService:
             idempotency_key=idem_key,
             skipped_duplicate=False,
             redacted_error=outcome.redacted_error,
+        )
+
+    def send_verification_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        full_name: str,
+        verification_url: str,
+        idempotency_key: str,
+        account_type: str | None = None,
+    ) -> EmailSendResult:
+        """Send Supabase-backed email verification link directly through Resend."""
+        details: dict[str, Any] = {"Account Email": recipient_email}
+        if account_type:
+            details["Account Type"] = account_type
+        return self.send_structured_notification(
+            category="auth",
+            template_identifier="email_verification",
+            recipient_email=recipient_email,
+            recipient_name=full_name,
+            subject="Verify your email address | OoruNodi",
+            category_badge="Email Verification",
+            heading="Your journey begins here.",
+            lead_message=(
+                "Thank you for registering with OoruNodi, Karnataka's local tourism discovery platform. "
+                "Please verify your email address below to activate your account and sign in securely."
+            ),
+            details=details,
+            cta_label="Verify Email Address",
+            cta_url=verification_url,
+            security_note=(
+                "This verification link expires automatically and works only once. "
+                "Never share it with anyone. If you did not create an OoruNodi account, ignore this email."
+            ),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_password_recovery_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        full_name: str,
+        recovery_url: str,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        """Send Supabase-backed password recovery link directly through Resend."""
+        return self.send_structured_notification(
+            category="auth",
+            template_identifier="password_recovery",
+            recipient_email=recipient_email,
+            recipient_name=full_name,
+            subject="Reset your OoruNodi password",
+            category_badge="Password Recovery",
+            heading="Reset your OoruNodi password",
+            lead_message=(
+                "We received a request to reset the password for your OoruNodi account. "
+                "Click the secure button below to choose a strong new password."
+            ),
+            details={"Account Email": recipient_email},
+            cta_label="Reset Password",
+            cta_url=recovery_url,
+            security_note=(
+                "This recovery link expires automatically and is valid for single use. "
+                "If you did not request a password reset, you can safely ignore this email — your password will remain unchanged."
+            ),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_email_change_verification_email(
+        self,
+        *,
+        user_id: str,
+        target_email: str,
+        full_name: str,
+        confirmation_url: str,
+        current_email: str,
+        new_email: str,
+        is_current_address: bool,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        """Send Supabase-backed email address change confirmation via Resend."""
+        lead = (
+            f"A request was submitted to change your OoruNodi email from {current_email} to {new_email}. Confirm from your current email address to authorize this change."
+            if is_current_address
+            else f"Please confirm {new_email} as the new login email address for your OoruNodi account."
+        )
+        return self.send_structured_notification(
+            category="auth",
+            template_identifier="email_change_current" if is_current_address else "email_change_new",
+            recipient_email=target_email,
+            recipient_name=full_name,
+            subject="Confirm your new OoruNodi email address",
+            category_badge="Security Confirmation",
+            heading="Confirm your new OoruNodi email address",
+            lead_message=lead,
+            details={"Current Email": current_email, "New Email": new_email},
+            cta_label="Authorize Email Change" if is_current_address else "Confirm New Email Address",
+            cta_url=confirmation_url,
+            security_note=(
+                "If you did not request this email change, do not click the link and reset your password immediately."
+            ),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_admin_invitation_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        full_name: str,
+        invite_url: str,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        """Send authorized administrator invitation link via Resend (never includes passwords)."""
+        return self.send_structured_notification(
+            category="auth",
+            template_identifier="admin_invitation",
+            recipient_email=recipient_email,
+            recipient_name=full_name,
+            subject="Your OoruNodi administrator invitation",
+            category_badge="Administrator Access",
+            heading="Your OoruNodi administrator invitation",
+            lead_message=(
+                "An authorized OoruNodi provisioning administrator has invited you to activate an administrator account."
+            ),
+            details={"Invited Account": recipient_email},
+            cta_label="Accept Invitation & Set Password",
+            cta_url=invite_url,
+            security_note=(
+                "No password is ever included in email; set your strong unique password after accepting. "
+                "Multi-factor authentication (TOTP) is required before accessing the administrator portal."
+            ),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
         )
 
     def send_welcome_email_for_user(
@@ -286,7 +415,7 @@ class EmailService:
                 "lead_message": lead_message,
                 "category_badge": category_badge,
                 "cta_label": cta_label,
-                "cta_url": cta_url,
+                "cta_url": None if category == "auth" else cta_url,
                 "security_note": security_note,
             },
         )

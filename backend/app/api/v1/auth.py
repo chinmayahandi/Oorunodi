@@ -2,13 +2,20 @@
 
 import time
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 
 from app.core.config import get_settings
 from app.core.permissions import AuthenticatedUser, get_current_user
-from app.core.rate_limit import auth_rate_limiter
+from app.core.rate_limit import auth_email_rate_limiter, auth_rate_limiter, verify_captcha_if_enabled
+from app.schemas.auth import (
+    EmailActionRequest,
+    EmailChangeRequest,
+    PublicRegisterRequest,
+    PublicRegisterResponse,
+)
 from app.schemas.response import APIResponse
 from app.schemas.user import AuthSessionSummary, UserProfileResponse
+from app.services.auth_email_service import AuthEmailService
 from app.services.email_service import EmailService
 from app.utils.response import success_response
 
@@ -18,6 +25,11 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 def get_email_service() -> EmailService:
     """Dependency provider for transactional email service."""
     return EmailService()
+
+
+def get_auth_email_service() -> AuthEmailService:
+    """Dependency provider for FastAPI-orchestrated Supabase Admin + Resend auth emails."""
+    return AuthEmailService()
 
 
 def _dispatch_welcome_background(
@@ -97,6 +109,130 @@ async def get_auth_session(
         request=request,
         data=summary,
         message="Session is active and verified.",
+    )
+
+
+@router.post(
+    "/register",
+    response_model=APIResponse[PublicRegisterResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Register Tourist or Business Owner & Send Resend Verification",
+)
+def register_public_account(
+    request: Request,
+    payload: PublicRegisterRequest,
+    auth_email_service: AuthEmailService = Depends(get_auth_email_service),
+) -> APIResponse[PublicRegisterResponse]:
+    """Create unconfirmed user via Supabase Admin generate_link() and dispatch verification via Resend."""
+    settings = get_settings()
+    ip_addr = request.client.host if request.client else None
+    auth_email_rate_limiter.check_auth_email_abuse(request, str(payload.email), settings)
+    verify_captcha_if_enabled(
+        captcha_token=payload.captcha_token,
+        remote_ip=ip_addr,
+        settings=settings,
+    )
+    result = auth_email_service.register_user_with_verification(
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=ip_addr,
+    )
+    return success_response(
+        request=request,
+        data=result,
+        message="Account created. Please check your email inbox for the verification link.",
+    )
+
+
+@router.post(
+    "/resend-verification",
+    response_model=APIResponse[dict[str, str]],
+    summary="Resend Verification Email via Resend",
+)
+def resend_verification(
+    request: Request,
+    payload: EmailActionRequest,
+    auth_email_service: AuthEmailService = Depends(get_auth_email_service),
+) -> APIResponse[dict[str, str]]:
+    """Resend verification link via Resend without enumerating account existence."""
+    settings = get_settings()
+    ip_addr = request.client.host if request.client else None
+    auth_email_rate_limiter.check_auth_email_abuse(request, str(payload.email), settings)
+    verify_captcha_if_enabled(
+        captcha_token=payload.captcha_token,
+        remote_ip=ip_addr,
+        settings=settings,
+    )
+    auth_email_service.resend_verification(
+        email=str(payload.email),
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=ip_addr,
+    )
+    return success_response(
+        request=request,
+        data={"status": "processed"},
+        message="If an unverified OoruNodi account exists for this email, a verification link has been sent.",
+    )
+
+
+@router.post(
+    "/forgot-password",
+    response_model=APIResponse[dict[str, str]],
+    summary="Send Password Recovery Link via Resend",
+)
+def forgot_password(
+    request: Request,
+    payload: EmailActionRequest,
+    auth_email_service: AuthEmailService = Depends(get_auth_email_service),
+) -> APIResponse[dict[str, str]]:
+    """Generate Supabase recovery link and dispatch via Resend with generic enumeration-safe response."""
+    settings = get_settings()
+    ip_addr = request.client.host if request.client else None
+    auth_email_rate_limiter.check_auth_email_abuse(request, str(payload.email), settings)
+    verify_captcha_if_enabled(
+        captcha_token=payload.captcha_token,
+        remote_ip=ip_addr,
+        settings=settings,
+    )
+    auth_email_service.request_password_recovery(
+        email=str(payload.email),
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=ip_addr,
+    )
+    return success_response(
+        request=request,
+        data={"status": "processed"},
+        message="If an OoruNodi account exists for this email address, password recovery instructions have been sent.",
+    )
+
+
+@router.post(
+    "/change-email",
+    response_model=APIResponse[dict[str, str]],
+    summary="Request Email Address Change Verification via Resend",
+)
+def change_account_email(
+    request: Request,
+    payload: EmailChangeRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    auth_email_service: AuthEmailService = Depends(get_auth_email_service),
+) -> APIResponse[dict[str, str]]:
+    """Send double-confirmation email-change links through Resend for authenticated users."""
+    settings = get_settings()
+    ip_addr = request.client.host if request.client else None
+    auth_email_rate_limiter.check_auth_email_abuse(request, current_user.email, settings)
+    statuses = auth_email_service.request_email_change(
+        user_id=current_user.user_id,
+        current_email=current_user.email,
+        full_name=current_user.full_name,
+        new_email=str(payload.new_email),
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=ip_addr,
+    )
+    return success_response(
+        request=request,
+        data={"status": "sent", **statuses},
+        message="Confirmation emails have been sent to verify your email address change.",
     )
 
 

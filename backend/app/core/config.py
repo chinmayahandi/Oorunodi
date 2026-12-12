@@ -77,7 +77,11 @@ class Settings(BaseSettings):
     PRODUCTION_APP_URL: str = Field(default="https://oorunodi.online")
     EMAIL_BRAND_LOGO_URL: AnyHttpUrl | None = None
     EMAIL_REPLY_TO: EmailStr | None = None
-    EMAIL_TEST_RECIPIENT: EmailStr | None = None
+    AUTH_EMAIL_PER_IP_LIMIT: int = Field(default=15, ge=1, le=500)
+    AUTH_EMAIL_PER_ACCOUNT_LIMIT: int = Field(default=5, ge=1, le=100)
+    AUTH_EMAIL_WINDOW_SECONDS: int = Field(default=900, ge=60, le=86400)
+    CAPTCHA_ENABLED: bool = False
+    TURNSTILE_SECRET_KEY: SecretStr | None = None
 
     # Future Phase Integration Placeholders (unused in Phase 2/3)
     RAZORPAY_KEY_ID: SecretStr | None = None
@@ -96,7 +100,7 @@ class Settings(BaseSettings):
         "RESEND_WEBHOOK_SECRET",
         "EMAIL_BRAND_LOGO_URL",
         "EMAIL_REPLY_TO",
-        "EMAIL_TEST_RECIPIENT",
+        "TURNSTILE_SECRET_KEY",
         "RAZORPAY_KEY_ID",
         "RAZORPAY_KEY_SECRET",
         "GEMINI_API_KEY",

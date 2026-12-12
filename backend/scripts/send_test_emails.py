@@ -22,24 +22,11 @@ from app.integrations.resend_client import ResendClient
 from app.services.email_service import EmailService
 from app.services.email_templates import render_notification_email, render_welcome_email
 
-_SUPABASE_TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "supabase" / "templates"
-
-
-def _render_supabase_preview(filename: str, *, recipient_email: str, app_url: str, extra_link: str) -> str:
-    raw = (_SUPABASE_TEMPLATES_DIR / filename).read_text(encoding="utf-8")
-    # Render Supabase Go templates cleanly for preview without fabricated auth tokens
-    return (
-        raw.replace("{{ if .Data.full_name }} {{ .Data.full_name }}{{ end }}", " Traveler")
-        .replace("{{ .Email }}", recipient_email)
-        .replace("{{ .NewEmail }}", f"updated+{recipient_email}")
-        .replace("{{ .ConfirmationURL }}", f"{app_url.rstrip('/')}{extra_link}")
-        .replace("{{ .SiteURL }}", app_url.rstrip("/"))
-    )
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Send sequential [TEST] template previews via Resend.")
-    parser.add_argument("--to", help="Override recipient (defaults to EMAIL_TEST_RECIPIENT)")
+    parser.add_argument("--to", required=True, help="Explicit authorized test recipient email address")
+    parser.add_argument("--name", default="OoruNodi Member", help="Preview recipient display name")
     parser.add_argument("--delay", type=float, default=0.75, help="Seconds between API calls (respects rate limits)")
     args = parser.parse_args()
 
@@ -49,10 +36,8 @@ def main() -> int:
         print("ERROR: Refusing to run dev email preview script in APP_ENV=production.")
         return 1
 
-    recipient = (args.to or (str(settings.EMAIL_TEST_RECIPIENT) if settings.EMAIL_TEST_RECIPIENT else "")).strip()
-    if not recipient:
-        print("ERROR: Set EMAIL_TEST_RECIPIENT in backend/.env or pass --to.")
-        return 1
+    recipient = args.to.strip()
+    preview_name = args.name.strip() or "OoruNodi Member"
 
     if not settings.resend_configured:
         print("ERROR: RESEND_API_KEY is missing or EMAIL_ENABLED=false in backend/.env.")
@@ -79,7 +64,7 @@ def main() -> int:
         subject="[TEST] Resend connection check | OoruNodi",
         category_badge="Connection Test",
         heading="OoruNodi email delivery connected",
-        recipient_name="Chinmaya Handi",
+        recipient_name=preview_name,
         lead_message="This message verifies local FastAPI connectivity to the Resend email API using your verified sending domain.",
         details={"Sending Domain": settings.RESEND_SENDING_DOMAIN, "Environment": "Local Development"},
         cta_label="Open OoruNodi Local",
@@ -89,32 +74,42 @@ def main() -> int:
     jobs.append({"category": "notifications", "template": "connection_test", "subject": conn_mail.subject, "html": conn_mail.html, "text": conn_mail.text})
 
     # 2. Tourist welcome email
-    tourist_mail = render_welcome_email(settings=settings, recipient_name="Chinmaya", role="tourist")
+    tourist_mail = render_welcome_email(settings=settings, recipient_name=preview_name, role="tourist")
     jobs.append({"category": "welcome", "template": "welcome_tourist", "subject": f"[TEST] {tourist_mail.subject}", "html": tourist_mail.html, "text": tourist_mail.text})
 
     # 3. Business owner welcome email
-    business_mail = render_welcome_email(settings=settings, recipient_name="Chinmaya", role="business_owner")
+    business_mail = render_welcome_email(settings=settings, recipient_name=preview_name, role="business_owner")
     jobs.append({"category": "welcome", "template": "welcome_business", "subject": f"[TEST] {business_mail.subject}", "html": business_mail.html, "text": business_mail.text})
 
     # 4. Email verification template preview (safe local destination, zero fabricated token)
-    verify_html = _render_supabase_preview("confirmation.html", recipient_email=recipient, app_url=app_base, extra_link="/verify-email")
-    jobs.append({
-        "category": "auth",
-        "template": "supabase_confirmation_preview",
-        "subject": "[TEST] Verify your email address | OoruNodi",
-        "html": verify_html,
-        "text": f"[TEST PREVIEW] Verify your email address | OoruNodi\n\nPreview link target: {app_base}/verify-email (no auth token generated in static template preview).",
-    })
+    verify_mail = render_notification_email(
+        settings=settings,
+        subject="[TEST] Verify your email address | OoruNodi",
+        category_badge="Email Verification",
+        heading="Your journey begins here.",
+        recipient_name=preview_name,
+        lead_message="Thank you for registering with OoruNodi. Please verify your email address below to activate your account.",
+        details={"Account Email": recipient, "Account Type": "Tourist Account"},
+        cta_label="Verify Email Address",
+        cta_url=f"{app_base}/verify-email",
+        security_note="Preview only — no verification token was generated.",
+    )
+    jobs.append({"category": "auth", "template": "verification_preview", "subject": verify_mail.subject, "html": verify_mail.html, "text": verify_mail.text})
 
     # 5. Password recovery template preview (safe local destination, zero fabricated token)
-    recovery_html = _render_supabase_preview("recovery.html", recipient_email=recipient, app_url=app_base, extra_link="/forgot-password")
-    jobs.append({
-        "category": "auth",
-        "template": "supabase_recovery_preview",
-        "subject": "[TEST] Reset your OoruNodi password",
-        "html": recovery_html,
-        "text": f"[TEST PREVIEW] Reset your OoruNodi password\n\nPreview link target: {app_base}/forgot-password (no recovery token generated in static template preview).",
-    })
+    recovery_mail = render_notification_email(
+        settings=settings,
+        subject="[TEST] Reset your OoruNodi password",
+        category_badge="Password Recovery",
+        heading="Reset your OoruNodi password",
+        recipient_name=preview_name,
+        lead_message="We received a request to reset the password for your OoruNodi account.",
+        details={"Account Email": recipient},
+        cta_label="Reset Password",
+        cta_url=f"{app_base}/forgot-password",
+        security_note="Preview only — if you did not request a password reset, ignore this email.",
+    )
+    jobs.append({"category": "auth", "template": "recovery_preview", "subject": recovery_mail.subject, "html": recovery_mail.html, "text": recovery_mail.text})
 
     # 6. Password changed notification preview
     pwd_mail = render_notification_email(
@@ -122,7 +117,7 @@ def main() -> int:
         subject="[TEST] Your OoruNodi password has been updated",
         category_badge="Security Alert",
         heading="Your OoruNodi password has been updated",
-        recipient_name="Chinmaya",
+        recipient_name=preview_name,
         lead_message="This confirmation lets you know that the password for your OoruNodi account was successfully updated.",
         details={"Account": recipient, "Security Action": "Password Updated (Preview)"},
         cta_label="Sign In",
@@ -137,7 +132,7 @@ def main() -> int:
         subject="[TEST] [PREVIEW] Business approved on OoruNodi: Sample Malnad Stay",
         category_badge="Template Preview",
         heading="Congratulations! Your business is verified",
-        recipient_name="Chinmaya",
+        recipient_name=preview_name,
         lead_message="[TEMPLATE PREVIEW ONLY] Sample layout showing how an approved local tourism business will be notified once business onboarding launches.",
         details={"Sample Business": "Sample Malnad Heritage Homestay (Synthetic Preview)", "District": "Kodagu", "Status": "Approved (Preview)"},
         cta_label="Open Business Dashboard",
@@ -152,7 +147,7 @@ def main() -> int:
         subject="[TEST] [PREVIEW] Booking confirmed (PREVIEW-0001) | OoruNodi",
         category_badge="Template Preview",
         heading="Your booking is confirmed!",
-        recipient_name="Chinmaya",
+        recipient_name=preview_name,
         lead_message="[TEMPLATE PREVIEW ONLY] Sample layout showing how travelers will receive confirmed itinerary notifications.",
         details={"Sample Reference": "PREVIEW-0001 (Synthetic Preview)", "Destination": "Hampi, Vijayanagara", "Status": "Confirmed (Preview)"},
         cta_label="Open Traveler Dashboard",

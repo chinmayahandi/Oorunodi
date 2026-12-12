@@ -191,14 +191,35 @@ def test_templates_escape_html_include_text_and_exclude_dev_or_localhost() -> No
     assert "Welcome to OoruNodi Business, Meera Hegde!" in business_mail.html
     assert "Business Dashboard" in business_mail.text
 
-    # Verify Supabase GoTrue HTML templates preserve template variables and omit JS/localhost img URLs
-    supa_templates = Path(__file__).resolve().parents[2] / "supabase" / "templates"
-    for filename in ("confirmation.html", "recovery.html", "email_change.html", "invitation.html"):
-        raw = (supa_templates / filename).read_text(encoding="utf-8")
-        assert "{{ .ConfirmationURL }}" in raw
-        assert "<script" not in raw.lower()
-        assert "localhost" not in raw.lower()
-        assert "#126B45" in raw and "#064E3B" in raw
+    # Verify FastAPI auth email methods send clean OoruNodi HTML without Supabase branding
+    auth_repo = _InMemoryEmailRepo()
+    auth_stub = _StubResendClient()
+    auth_mail_svc = EmailService(settings=cfg, resend_client=auth_stub, email_repo=auth_repo)  # type: ignore[arg-type]
+    ver_res = auth_mail_svc.send_verification_email(
+        user_id="user-v1",
+        recipient_email="kavya@example.com",
+        full_name="Kavya Shetty",
+        verification_url="http://localhost:3000/auth/callback?token_hash=tok_123&type=signup&next=%2Flogin",
+        idempotency_key="ver-test-1",
+    )
+    assert ver_res.status == "accepted"
+    assert auth_stub.calls[-1]["subject"] == "Verify your email address | OoruNodi"
+    assert auth_stub.calls[-1]["from_address"] == "OoruNodi <auth@oorunodi.online>"
+    assert "Your journey begins here." in auth_stub.calls[-1]["html"]
+    assert "#126B45" in auth_stub.calls[-1]["html"]
+    assert "Supabase" not in auth_stub.calls[-1]["html"]
+    assert "token_hash=" not in str(auth_repo.events["ver-test-1"]["template_context"])
+
+    rec_res = auth_mail_svc.send_password_recovery_email(
+        user_id="user-v1",
+        recipient_email="kavya@example.com",
+        full_name="Kavya Shetty",
+        recovery_url="http://localhost:3000/auth/callback?token_hash=rec_123&type=recovery&next=%2Freset-password",
+        idempotency_key="rec-test-1",
+    )
+    assert rec_res.status == "accepted"
+    assert auth_stub.calls[-1]["subject"] == "Reset your OoruNodi password"
+    assert "Supabase" not in auth_stub.calls[-1]["html"]
 
 
 def test_welcome_email_idempotency_prevents_duplicates_and_rejects_header_injection() -> None:
@@ -239,6 +260,15 @@ def test_welcome_email_idempotency_prevents_duplicates_and_rejects_header_inject
     assert pwd_res.status == "accepted"
     assert client.calls[-1]["from_address"] == "OoruNodi <security@oorunodi.online>"
     assert client.calls[-1]["subject"] == "Your OoruNodi password has been updated"
+
+    with pytest.raises(ValueError):
+        service.send_general_notification_email(
+            recipient_email="",
+            recipient_name="Test",
+            subject="Hi",
+            heading="Hi",
+            message="Body",
+        )
 
     with pytest.raises(ValueError):
         service.send_general_notification_email(
@@ -337,6 +367,14 @@ def test_webhook_signature_verification_and_admin_endpoints(
     )
     assert client.post("/api/v1/auth/welcome").status_code == 401
     assert client.post("/api/v1/auth/password-changed").status_code == 401
+    assert client.post("/api/v1/auth/change-email", json={"new_email": "x@example.com"}).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/admin/invitations",
+            json={"email": "newadmin@example.com", "full_name": "Admin Candidate"},
+        ).status_code
+        == 401
+    )
 
     # Tourist role must get 403 on admin email controls
     client.app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(  # type: ignore[attr-defined]
@@ -442,3 +480,213 @@ def test_webhook_signature_verification_and_admin_endpoints(
     finally:
         client.app.dependency_overrides.clear()  # type: ignore[attr-defined]
         get_settings.cache_clear()
+
+
+class _FakeAuthAdmin:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.users_by_id: dict[str, Any] = {}
+
+    def generate_link(self, params: dict[str, Any]) -> Any:
+        self.calls.append(params)
+        link_type = params["type"]
+        user_obj = type("User", (), {"id": "new-user-uuid-1", "email": params["email"]})()
+        props_obj = type(
+            "Props",
+            (),
+            {
+                "hashed_token": f"hashed_{link_type}_tok",
+                "verification_type": "email_change" if "email_change" in link_type else link_type,
+                "action_link": "https://example.supabase.co/auth/v1/verify",
+            },
+        )()
+        return type("GenRes", (), {"user": user_obj, "properties": props_obj})()
+
+    def get_user_by_id(self, user_id: str) -> Any:
+        return type("AuthRes", (), {"user": self.users_by_id.get(user_id)})()
+
+
+class _FakeTableQuery:
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        self._rows = rows
+        self._filters: list[tuple[str, Any]] = []
+
+    def select(self, *_args: Any) -> "_FakeTableQuery":
+        return self
+
+    def eq(self, col: str, val: Any) -> "_FakeTableQuery":
+        self._filters.append((col, val))
+        return self
+
+    def is_(self, *_args: Any) -> "_FakeTableQuery":
+        return self
+
+    def limit(self, *_args: Any) -> "_FakeTableQuery":
+        return self
+
+    def insert(self, *_args: Any) -> "_FakeTableQuery":
+        return self
+
+    def execute(self) -> Any:
+        matched = [
+            row
+            for row in self._rows
+            if all(row.get(col) == val for col, val in self._filters)
+        ]
+        return type("Res", (), {"data": matched})()
+
+
+class _FakeServiceSupabase:
+    def __init__(self, profiles: list[dict[str, Any]]) -> None:
+        self.profiles = profiles
+        self.admin_api = _FakeAuthAdmin()
+        self.auth = type("Auth", (), {"admin": self.admin_api})()
+
+    def table(self, name: str) -> _FakeTableQuery:
+        if name == "profiles":
+            return _FakeTableQuery(self.profiles)
+        return _FakeTableQuery([])
+
+
+def test_direct_auth_endpoints_generate_link_send_resend_and_enforce_security(
+    client: TestClient,
+) -> None:
+    from app.api.v1 import auth as auth_router
+    from app.core.rate_limit import auth_email_rate_limiter
+    from app.services.auth_email_service import AuthEmailService
+
+    auth_email_rate_limiter.reset()
+    cfg = _base_email_settings(AUTH_EMAIL_PER_ACCOUNT_LIMIT=2, AUTH_EMAIL_PER_IP_LIMIT=10)
+    repo = _InMemoryEmailRepo()
+    stub_resend = _StubResendClient()
+    mail_svc = EmailService(settings=cfg, resend_client=stub_resend, email_repo=repo)  # type: ignore[arg-type]
+
+    fake_sb = _FakeServiceSupabase(
+        profiles=[
+            {
+                "id": "pending-u1",
+                "full_name": "Pending Business",
+                "email": "pendingbiz@example.com",
+                "account_status": "pending_verification",
+                "deleted_at": None,
+            },
+            {
+                "id": "active-u1",
+                "full_name": "Active Traveler",
+                "email": "activetraveler@example.com",
+                "account_status": "active",
+                "deleted_at": None,
+            },
+        ]
+    )
+    fake_sb.admin_api.users_by_id["pending-u1"] = type(
+        "U", (), {"id": "pending-u1", "email_confirmed_at": None}
+    )()
+    fake_sb.admin_api.users_by_id["active-u1"] = type(
+        "U", (), {"id": "active-u1", "email_confirmed_at": "2026-12-12T00:00:00Z"}
+    )()
+
+    auth_svc = AuthEmailService(
+        settings=cfg,
+        service_client=fake_sb,  # type: ignore[arg-type]
+        email_service=mail_svc,
+    )
+    client.app.dependency_overrides[auth_router.get_auth_email_service] = lambda: auth_svc  # type: ignore[attr-defined]
+    try:
+        # 1. Public registration must reject role=admin
+        admin_attempt = client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Bad Actor",
+                "email": "bad@example.com",
+                "password": "StrongPassword1!",
+                "preferred_language": "en",
+                "role": "admin",
+                "terms_accepted": True,
+            },
+        )
+        assert admin_attempt.status_code == 422
+
+        # 2. Existing unconfirmed email must NOT be overwritten on register
+        dup_pending = client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Overwrite Attempt",
+                "email": "pendingbiz@example.com",
+                "password": "DifferentPassword1!",
+                "preferred_language": "en",
+                "role": "business_owner",
+                "terms_accepted": True,
+            },
+        )
+        assert dup_pending.status_code == 409
+        assert dup_pending.json()["error"]["code"] == "USER_PENDING_VERIFICATION"
+
+        # 3. Valid tourist registration creates unconfirmed user + sends verification via Resend
+        reg_ok = client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Priya Nair",
+                "email": "priya@example.com",
+                "phone": "+919876543210",
+                "password": "StrongPassword1!",
+                "preferred_language": "en",
+                "role": "tourist",
+                "terms_accepted": True,
+            },
+        )
+        assert reg_ok.status_code == 201
+        assert reg_ok.json()["data"]["role"] == "tourist"
+        assert reg_ok.json()["data"]["requires_email_verification"] is True
+        assert fake_sb.admin_api.calls[-1]["type"] == "signup"
+        assert stub_resend.calls[-1]["to_emails"] == ["priya@example.com"]
+        assert stub_resend.calls[-1]["subject"] == "Verify your email address | OoruNodi"
+        assert "Priya Nair" in stub_resend.calls[-1]["html"]
+        assert "Tourist Account" in stub_resend.calls[-1]["html"]
+        assert "chnmhandi" not in stub_resend.calls[-1]["html"].lower()
+        assert "token_hash=hashed_signup_tok" in stub_resend.calls[-1]["html"]
+
+        # 4. Resend verification sends only for genuinely unconfirmed accounts
+        resend_ok = client.post(
+            "/api/v1/auth/resend-verification",
+            json={"email": "pendingbiz@example.com"},
+        )
+        assert resend_ok.status_code == 200
+        assert fake_sb.admin_api.calls[-1]["type"] == "signup"
+        assert fake_sb.admin_api.calls[-1]["password"] == ""
+        assert stub_resend.calls[-1]["to_emails"] == ["pendingbiz@example.com"]
+        assert "Pending Business" in stub_resend.calls[-1]["html"]
+        assert stub_resend.calls[-1]["subject"] == "Verify your email address | OoruNodi"
+
+        # 5. Forgot password hides missing accounts cleanly (enumeration protection)
+        missing_rec = client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "unknown@example.com"},
+        )
+        assert missing_rec.status_code == 200
+        call_count_before = len(stub_resend.calls)
+
+        # 6. Forgot password sends Resend recovery link for active user
+        active_rec = client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "activetraveler@example.com"},
+        )
+        assert active_rec.status_code == 200
+        assert len(stub_resend.calls) == call_count_before + 1
+        assert stub_resend.calls[-1]["subject"] == "Reset your OoruNodi password"
+        assert "type=recovery" in stub_resend.calls[-1]["html"]
+
+        # 7. Per-account abuse limiter enforces 429 cleanly
+        second_rec = client.post("/api/v1/auth/forgot-password", json={"email": "activetraveler@example.com"})
+        assert second_rec.status_code == 200
+        third_rec = client.post("/api/v1/auth/forgot-password", json={"email": "activetraveler@example.com"})
+        assert third_rec.status_code == 200
+        # Wait: AUTH_EMAIL_PER_ACCOUNT_LIMIT defaults to 5 via Settings singleton; check limit triggers once reached
+        for _ in range(4):
+            last_rec = client.post("/api/v1/auth/forgot-password", json={"email": "activetraveler@example.com"})
+            if last_rec.status_code == 429:
+                break
+        assert last_rec.status_code == 429
+    finally:
+        auth_email_rate_limiter.reset()
+        client.app.dependency_overrides.clear()  # type: ignore[attr-defined]

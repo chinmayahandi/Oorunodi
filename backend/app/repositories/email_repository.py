@@ -33,6 +33,9 @@ def sanitize_email_context(context: dict[str, Any] | None) -> dict[str, Any]:
         if any(tok in lowered for tok in _SENSITIVE_CONTEXT_TOKENS):
             continue
         if isinstance(val, str):
+            val_lower = val.lower()
+            if "token=" in val_lower or "token_hash=" in val_lower or "access_token=" in val_lower:
+                continue
             clean[key] = val[:500]
         elif isinstance(val, (int, float, bool)) or val is None:
             clean[key] = val
@@ -84,10 +87,6 @@ class EmailRepository:
         max_attempts: int = 3,
     ) -> tuple[dict[str, Any] | None, bool]:
         """Insert a pending email event idempotently; returns (row, created_new)."""
-        existing = self.get_by_idempotency(idempotency_reference)
-        if existing:
-            return existing, False
-
         payload = {
             "user_id": user_id,
             "email_category": email_category,
@@ -106,16 +105,9 @@ class EmailRepository:
             res = self._service().table("email_events").insert(payload).execute()
             rows = res.data or []
             if rows:
-                row = dict(rows[0])
-                self.record_delivery_log(
-                    email_event_id=str(row["id"]),
-                    event_type="outbox_queued",
-                    delivery_status="pending",
-                    attempt_number=0,
-                )
-                return row, True
+                return dict(rows[0]), True
         except Exception as exc:
-            # Handle race condition on unique idempotency_reference
+            # Handle race condition or existing row on unique idempotency_reference
             after = self.get_by_idempotency(idempotency_reference)
             if after:
                 return after, False
