@@ -17,7 +17,6 @@ import {
   fetchAuthMeWithRefresh,
   formatAuthError,
   logoutAccount,
-  triggerWelcomeEmail,
 } from "@/services/auth.service";
 import type { UserProfile } from "@/types/api";
 
@@ -48,7 +47,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const profileRef = useRef<UserProfile | null>(null);
   const inFlightPromiseRef = useRef<Promise<UserProfile | null> | null>(null);
   const inFlightTokenRef = useRef<string | null>(null);
-  const welcomeCheckedUserRef = useRef<string | null>(null);
 
   const hydrateFromBackend = useCallback(
     async (nextSession: Session | null, force = false): Promise<UserProfile | null> => {
@@ -83,14 +81,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setProfile(response.data);
           setError(null);
           setStatus("authenticated");
-          if (
-            response.data.account_status === "active" &&
-            !response.data.roles.includes("admin") &&
-            welcomeCheckedUserRef.current !== response.data.id
-          ) {
-            welcomeCheckedUserRef.current = response.data.id;
-            void triggerWelcomeEmail(accessToken);
-          }
           return response.data;
         } catch (err) {
           lastTokenRef.current = null;

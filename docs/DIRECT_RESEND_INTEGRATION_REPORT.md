@@ -75,8 +75,12 @@ All actual application emails below were sent dynamically to the intended user a
 
 ## 5. Automated Test & Security Verification Results
 
-- **Backend Automated Tests (`pytest -v`):** **PASS** (`32/32` passed in `1.48s` — covers dynamic recipients, empty/CRLF rejection, `role=admin` rejection `422`, unconfirmed duplicate overwrite protection `409`, rate limits `429`, invalid Resend API key & timeout handling, token redaction in `email_events`, JWT `ES256` JWKS, RBAC & admin MFA `aal2`, RLS migrations, and public API).
+- **Backend Automated Tests (`pytest -v`):** **PASS** (`33/33` passed in `1.27s` with all real Resend SDK network calls blocked by an autouse pytest fixture — covers zero automatic emails on startup/health/retries, `ENABLE_MANUAL_TEST_EMAILS=false` default `403`, dynamic recipients, empty/CRLF rejection, `role=admin` rejection `422`, unconfirmed duplicate overwrite protection `409`, rate limits `429`, invalid Resend API key & timeout handling, token redaction in `email_events`, JWT `ES256` JWKS, RBAC & admin MFA `aal2`, RLS migrations, and public API).
 - **Frontend Checks (`tsc.cmd --noEmit`, `eslint.cmd .`, `vitest run`, `pnpm.cmd run build`):** **PASS** (`0` TS/ESLint errors, `15/15` Vitest passed, `42` routes compiled cleanly).
+- **Zero Automatic Test/Startup/Refresh Emails Verified:**
+  - Removed automatic `_recover_outbox` thread from [main.py](file:///d:/OoruNodi/backend/app/main.py) `lifespan()` so server starts/restarts never dispatch emails automatically.
+  - Removed automatic `triggerWelcomeEmail` call from [use-auth.tsx](file:///d:/OoruNodi/frontend/src/hooks/use-auth.tsx) so refreshing the website or opening dashboards never triggers emails (post-verification welcome remains scheduled solely on actual verification in [callback/route.ts](file:///d:/OoruNodi/frontend/src/app/auth/callback/route.ts)).
+  - Disabled manual test utilities by default via `ENABLE_MANUAL_TEST_EMAILS=false` (`403 MANUAL_TEST_EMAILS_DISABLED` on `POST /api/v1/admin/email/test`, plus `--authorize-test-send` CLI guard in [send_test_emails.py](file:///d:/OoruNodi/backend/scripts/send_test_emails.py)) and excluded synthetic/test jobs from retries and outbox recovery (`0` pending test jobs in `email_events`).
 - **Supabase Default Email & Edge Function Cleanup:**
   - Removed obsolete `supabase/functions/send-email/`, `supabase/templates/`, `frontend/tests/send-email-hook.test.ts`, and `docs/RESEND_SEND_EMAIL_HOOK.md`.
   - Probed `https://ntkcvmtmhilxyqytobkg.supabase.co/functions/v1/send-email` -> `404 NOT_FOUND` (no Edge Function or Send Email Auth Hook deployed).

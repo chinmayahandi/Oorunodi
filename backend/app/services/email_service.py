@@ -18,6 +18,18 @@ logger = logging.getLogger("oorunodi.services.email")
 _HEADER_INJECTION_RE = re.compile(r"[\r\n]")
 
 
+def is_test_email_job(template_identifier: str | None, subject: str | None = None) -> bool:
+    """Identify synthetic or admin test email jobs so they are never queued/retried automatically."""
+    tpl = (template_identifier or "").strip().lower()
+    subj = (subject or "").strip().upper()
+    return (
+        tpl.startswith("admin_test_")
+        or tpl == "connection_test"
+        or tpl.endswith("_preview")
+        or subj.startswith("[TEST]")
+    )
+
+
 def _reject_header_injection(value: str, field_name: str) -> str:
     if _HEADER_INJECTION_RE.search(value):
         raise ValueError(f"Invalid header control characters detected in {field_name}.")
@@ -102,6 +114,7 @@ class EmailService:
             ).hexdigest()[:64]
         )
 
+        is_test_job = is_test_email_job(template_identifier, clean_subject)
         event_row, created_new = self._repo.create_or_get_pending_event(
             user_id=user_id,
             email_category=category,
@@ -111,6 +124,7 @@ class EmailService:
             subject=clean_subject,
             idempotency_reference=idem_key,
             template_context=sanitize_email_context(template_context),
+            max_attempts=1 if is_test_job else 3,
         )
         if event_row and not created_new and event_row.get("delivery_status") in ("accepted", "delivered"):
             return EmailSendResult(
@@ -157,8 +171,8 @@ class EmailService:
         next_status = self._repo.mark_attempt_failed(
             event_id=event_id,
             attempt_count=total_attempts,
-            max_attempts=max_attempts,
-            retryable=outcome.retryable,
+            max_attempts=1 if is_test_job else max_attempts,
+            retryable=False if is_test_job else outcome.retryable,
             redacted_reason=outcome.redacted_error or "Email dispatch failed.",
         )
         return EmailSendResult(
@@ -428,6 +442,15 @@ class EmailService:
         processed = 0
         for job in pending:
             template_id = str(job.get("template_identifier") or "")
+            if is_test_email_job(template_id, job.get("subject")):
+                self._repo.mark_attempt_failed(
+                    event_id=str(job.get("id") or "") or None,
+                    attempt_count=int(job.get("attempt_count", 0)),
+                    max_attempts=1,
+                    retryable=False,
+                    redacted_reason="Cancelled synthetic test email job.",
+                )
+                continue
             ctx = dict(job.get("template_context") or {})
             try:
                 if template_id in ("welcome_tourist", "welcome_business"):

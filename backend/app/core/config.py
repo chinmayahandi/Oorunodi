@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     RESEND_WEBHOOK_SECRET: SecretStr | None = None
     EMAIL_PROVIDER: Literal["resend"] = "resend"
     EMAIL_WEBHOOKS_ENABLED: bool = False
+    ENABLE_MANUAL_TEST_EMAILS: bool = False
     RESEND_FROM_NAME: str = Field(default="OoruNodi", min_length=1, max_length=80)
     RESEND_SENDING_DOMAIN: str = Field(default="oorunodi.online", min_length=3, max_length=255)
     EMAIL_FROM_AUTH: EmailStr = "auth@oorunodi.online"

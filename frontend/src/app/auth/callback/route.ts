@@ -30,7 +30,7 @@ async function schedulePostVerificationWelcome(accessToken: string | undefined):
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
       },
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(5000),
     });
   } catch {
     // Failure or timeout of optional welcome email must never block verification redirects

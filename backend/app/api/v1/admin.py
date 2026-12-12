@@ -1,7 +1,9 @@
 """MFA-protected administrator identity and access-check endpoints."""
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, status
 
+from app.core.config import get_settings
+from app.core.exceptions import AppException
 from app.core.permissions import AuthenticatedUser, require_admin_with_mfa
 from app.core.rate_limit import admin_rate_limiter
 from app.integrations.resend_client import ResendClient
@@ -159,7 +161,16 @@ async def send_admin_test_email(
     email_service: EmailService = Depends(get_email_service),
     audit_repo: AuditRepository = Depends(get_audit_repository),
 ) -> APIResponse[EmailSendResult]:
-    """Send one authorized test email through Resend (never a public bulk endpoint)."""
+    """Send one authorized test email through Resend (disabled by default unless ENABLE_MANUAL_TEST_EMAILS=true)."""
+    if not get_settings().ENABLE_MANUAL_TEST_EMAILS:
+        raise AppException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="MANUAL_TEST_EMAILS_DISABLED",
+            message=(
+                "Manual test email sending is disabled by default. "
+                "Set ENABLE_MANUAL_TEST_EMAILS=true only for explicit authorized testing."
+            ),
+        )
     if payload.template == "welcome_tourist":
         rendered = render_welcome_email(
             settings=email_service._settings,

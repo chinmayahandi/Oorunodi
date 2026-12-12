@@ -254,6 +254,40 @@ class EmailRepository:
             logger.warning("Pending outbox query skipped (%s)", type(exc).__name__)
             return []
 
+    def cancel_pending_test_jobs(self, limit: int = 100) -> int:
+        """Cancel only pending synthetic/test email jobs while preserving legitimate user records."""
+        try:
+            res = (
+                self._service()
+                .table("email_events")
+                .select("id, template_identifier, subject, attempt_count")
+                .eq("delivery_status", "pending")
+                .limit(limit)
+                .execute()
+            )
+            cancelled = 0
+            for row in res.data or []:
+                tpl = str(row.get("template_identifier") or "").strip().lower()
+                subj = str(row.get("subject") or "").strip().upper()
+                if (
+                    tpl.startswith("admin_test_")
+                    or tpl == "connection_test"
+                    or tpl.endswith("_preview")
+                    or subj.startswith("[TEST]")
+                ):
+                    self.mark_attempt_failed(
+                        event_id=str(row["id"]),
+                        attempt_count=int(row.get("attempt_count") or 0),
+                        max_attempts=1,
+                        retryable=False,
+                        redacted_reason="Cancelled automatic/pending test email job.",
+                    )
+                    cancelled += 1
+            return cancelled
+        except Exception as exc:
+            logger.warning("Pending test email cleanup skipped (%s)", type(exc).__name__)
+            return 0
+
     def apply_webhook_event(
         self,
         *,

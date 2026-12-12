@@ -690,3 +690,106 @@ def test_direct_auth_endpoints_generate_link_send_resend_and_enforce_security(
     finally:
         auth_email_rate_limiter.reset()
         client.app.dependency_overrides.clear()  # type: ignore[attr-defined]
+
+
+def test_no_automatic_test_emails_on_startup_health_or_retries(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.v1 import admin as admin_router
+    from app.core.config import get_settings
+
+    # 1. Manual admin test endpoint is disabled by default even for MFA-verified admins
+    client.app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(  # type: ignore[attr-defined]
+        user_id="admin-1",
+        email="admin@example.com",
+        full_name="OoruNodi Admin",
+        phone=None,
+        avatar_url=None,
+        roles=("admin",),
+        account_status="active",
+        preferred_language="en",
+        aal="aal2",
+        amr_methods=("password", "totp"),
+        access_token="tok",
+    )
+    stub_resend = _StubResendClient()
+    repo = _InMemoryEmailRepo()
+    cfg = _base_email_settings(ENABLE_MANUAL_TEST_EMAILS=False)
+    mail_svc = EmailService(settings=cfg, resend_client=stub_resend, email_repo=repo)  # type: ignore[arg-type]
+    client.app.dependency_overrides[admin_router.get_email_service] = lambda: mail_svc  # type: ignore[attr-defined]
+    try:
+        disabled_resp = client.post(
+            "/api/v1/admin/email/test",
+            json={"recipient_email": "admin@example.com", "template": "notification"},
+        )
+        assert disabled_resp.status_code == 403
+        assert disabled_resp.json()["error"]["code"] == "MANUAL_TEST_EMAILS_DISABLED"
+        assert len(stub_resend.calls) == 0
+
+        # 2. Health checks never send emails
+        health_resp = client.get("/api/v1/health")
+        assert health_resp.status_code == 200
+        assert len(stub_resend.calls) == 0
+    finally:
+        client.app.dependency_overrides.clear()  # type: ignore[attr-defined]
+        get_settings.cache_clear()
+
+    # 3. Synthetic test jobs never remain retryable pending and are cancelled instead of retried
+    failing_stub = _StubResendClient(
+        outcome=ResendDispatchOutcome(
+            accepted=False,
+            provider_message_id=None,
+            attempt_count=1,
+            retryable=True,
+            redacted_error="Simulated timeout",
+        )
+    )
+    test_svc = EmailService(settings=cfg, resend_client=failing_stub, email_repo=repo)  # type: ignore[arg-type]
+    test_res = test_svc.send_structured_notification(
+        category="notifications",
+        template_identifier="admin_test_notification",
+        recipient_email="admin@example.com",
+        recipient_name="Admin",
+        subject="[TEST] Synthetic Check",
+        category_badge="Test",
+        heading="Test",
+        lead_message="Test body",
+        idempotency_key="synthetic-test-no-retry",
+    )
+    assert test_res.status == "failed"
+    assert repo.events["synthetic-test-no-retry"]["delivery_status"] == "failed"
+
+    # Also seed a stale pending test event alongside a real user notification
+    repo.create_or_get_pending_event(
+        user_id="user-1",
+        email_category="notifications",
+        template_identifier="connection_test",
+        sender_address="OoruNodi <notifications@oorunodi.online>",
+        recipient_email="dev@example.com",
+        subject="[TEST] Connection Check",
+        idempotency_reference="stale-test-pending",
+    )
+    repo.create_or_get_pending_event(
+        user_id="user-2",
+        email_category="welcome",
+        template_identifier="welcome_tourist",
+        sender_address="OoruNodi <welcome@oorunodi.online>",
+        recipient_email="traveler@example.com",
+        subject="Welcome to OoruNodi, your journey starts here!",
+        idempotency_reference="legit-user-pending",
+        template_context={"recipient_name": "Kavya"},
+    )
+    recovered = mail_svc.process_pending_jobs(limit=10)
+    assert recovered == 1
+    assert repo.events["stale-test-pending"]["delivery_status"] == "failed"
+    assert repo.events["legit-user-pending"]["delivery_status"] == "accepted"
+    assert len(stub_resend.calls) == 1
+    assert stub_resend.calls[0]["to_emails"] == ["traveler@example.com"]
+
+    # 4. Manual preview script refuses execution unless explicitly authorized
+    from scripts.send_test_emails import main as test_script_main
+
+    monkeypatch.setenv("ENABLE_MANUAL_TEST_EMAILS", "false")
+    monkeypatch.setattr("sys.argv", ["send_test_emails.py", "--to", "dev@example.com"])
+    assert test_script_main() == 1

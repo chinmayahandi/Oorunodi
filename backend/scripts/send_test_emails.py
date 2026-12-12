@@ -28,12 +28,23 @@ def main() -> int:
     parser.add_argument("--to", required=True, help="Explicit authorized test recipient email address")
     parser.add_argument("--name", default="OoruNodi Member", help="Preview recipient display name")
     parser.add_argument("--delay", type=float, default=0.75, help="Seconds between API calls (respects rate limits)")
+    parser.add_argument(
+        "--authorize-test-send",
+        action="store_true",
+        help="Explicit opt-in acknowledgement required alongside ENABLE_MANUAL_TEST_EMAILS=true.",
+    )
     args = parser.parse_args()
 
     get_settings.cache_clear()
     settings = get_settings()
     if settings.is_production:
         print("ERROR: Refusing to run dev email preview script in APP_ENV=production.")
+        return 1
+    if not settings.ENABLE_MANUAL_TEST_EMAILS or not args.authorize_test_send:
+        print(
+            "ERROR: Manual test email script is disabled by default. "
+            "Pass --authorize-test-send AND set ENABLE_MANUAL_TEST_EMAILS=true only for explicit authorized testing."
+        )
         return 1
 
     recipient = args.to.strip()
