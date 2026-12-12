@@ -34,7 +34,7 @@ function requireSupabaseClient() {
   const client = getSupabaseBrowserClient();
   if (!client) {
     throw new AuthServiceError(
-      "Supabase authentication is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in frontend/.env.local.",
+      "Authentication service is temporarily unavailable. Please try again in a few moments.",
       "SUPABASE_NOT_CONFIGURED"
     );
   }

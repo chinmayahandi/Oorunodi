@@ -28,13 +28,31 @@ function normalizeApiUrl(raw: string | undefined, fallback: string): string {
   const normalized = normalizeUrl(raw, fallback, "NEXT_PUBLIC_API_URL");
   try {
     const parsed = new URL(normalized);
-    if (parsed.pathname === "/" || parsed.pathname === "") {
-      return `${normalized}/api/v1`;
+    const cleanedPath = parsed.pathname.replace(/(?:\/api\/v1)+$/i, "");
+    if (!cleanedPath || cleanedPath === "/") {
+      return `${parsed.origin}/api/v1`;
     }
+    return `${parsed.origin}${cleanedPath.replace(/\/$/, "")}`;
   } catch {
     return fallback;
   }
-  return normalized;
+}
+
+export function isValidSupabaseUrl(raw: string | undefined): boolean {
+  const value = (raw ?? "").trim();
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function isValidSupabasePublishableKey(raw: string | undefined): boolean {
+  const value = (raw ?? "").trim();
+  // Accept both modern Supabase publishable keys (sb_publishable_...) and legacy JWT anon keys
+  return value.length >= 20 && !/\s/.test(value);
 }
 
 function resolveDefaultAppUrl(): string {
@@ -54,10 +72,11 @@ function resolveDefaultApiUrl(): string {
   return "http://localhost:8000/api/v1";
 }
 
+// Direct static property access ensures Next.js inlines NEXT_PUBLIC_* values into browser bundles
 const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim().replace(/\/$/, "");
 const supabasePublishableKey = (
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   ""
 ).trim();
 const cloudinaryCloudName = (process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ?? "").trim();
@@ -71,6 +90,7 @@ export const env: PublicEnvConfig = {
   cloudinaryCloudName,
   isDevelopment: process.env.NODE_ENV === "development",
   isProduction: process.env.NODE_ENV === "production",
-  supabaseConfigured: Boolean(supabaseUrl && supabasePublishableKey),
+  supabaseConfigured:
+    isValidSupabaseUrl(supabaseUrl) && isValidSupabasePublishableKey(supabasePublishableKey),
   cloudinaryConfigured: Boolean(cloudinaryCloudName),
 };

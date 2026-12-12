@@ -35,6 +35,8 @@ import {
   PublicDistrictCard,
   PublicEventCard,
 } from "@/components/public/TourismCards";
+import { isValidSupabasePublishableKey, isValidSupabaseUrl } from "@/config/env";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { resolvePrimaryRole } from "@/lib/auth-validation";
 import { ApiClient, ApiClientError } from "@/services/api-client";
@@ -260,7 +262,28 @@ describe("OoruNodi API Client", () => {
     const secondHeaders = mockFetch.mock.calls[1]?.[1]?.headers as Record<string, string>;
     expect(secondHeaders.Authorization).toBe("Bearer aaa.bbb.ccc");
 
+    // Duplicate /api/v1 prefixes are stripped safely
+    const renderClient = new ApiClient("https://oorunodi.onrender.com/api/v1");
+    await renderClient.get("/api/v1/health");
+    expect(mockFetch.mock.calls[2]?.[0]).toBe("https://oorunodi.onrender.com/api/v1/health");
+
     vi.unstubAllGlobals();
+  });
+
+  it("validates sb_publishable_ keys and initializes browser Supabase client from direct env", () => {
+    expect(isValidSupabaseUrl("https://ntkcvmtmhilxyqytobkg.supabase.co")).toBe(true);
+    expect(isValidSupabaseUrl("not-a-url")).toBe(false);
+    expect(isValidSupabasePublishableKey("sb_publishable_demo_key_1234567890")).toBe(true);
+    expect(isValidSupabasePublishableKey("short")).toBe(false);
+
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test_key_1234567890");
+    try {
+      const sb = getSupabaseBrowserClient();
+      expect(sb).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

@@ -91,7 +91,11 @@ export class ApiClient {
       next,
     } = options;
 
-    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const rawPath = path.startsWith("/") ? path : `/${path}`;
+    const normalizedPath =
+      this.baseUrl.toLowerCase().endsWith("/api/v1") && rawPath.toLowerCase().startsWith("/api/v1/")
+        ? rawPath.slice(7)
+        : rawPath;
     const url = `${this.baseUrl}${normalizedPath}`;
     const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
     const isAuthenticated = Boolean(accessToken);

@@ -54,12 +54,10 @@ export function AuthCardLayout({
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#946c00]" />
               <div>
-                <p className="font-semibold">Supabase client credentials not configured yet</p>
+                <p className="font-semibold">Authentication service temporarily unavailable</p>
                 <p className="mt-0.5 text-secondary-ink">
-                  Set <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-                  <code className="font-mono">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> in{" "}
-                  <code className="font-mono">frontend/.env.local</code> to activate live sign-in
-                  and registration.
+                  Account sign-in and registration are currently unavailable. Please refresh the page
+                  or try again shortly.
                 </p>
               </div>
             </div>

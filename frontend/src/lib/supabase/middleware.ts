@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { env } from "@/config/env";
+import { isValidSupabasePublishableKey, isValidSupabaseUrl } from "@/config/env";
 import { sanitizeRedirectPath } from "@/lib/auth-validation";
 
 interface CookieToSet {
@@ -31,13 +31,22 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const protectedRoute = isProtectedRoute(pathname);
   const hasSessionCookie = hasSupabaseSessionCookie(request);
 
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim().replace(/\/$/, "");
+  const supabaseKey = (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
+  const hasSupabaseConfig =
+    isValidSupabaseUrl(supabaseUrl) && isValidSupabasePublishableKey(supabaseKey);
+
   // Fast-path public visitors without session cookies (0ms network overhead)
   if (!protectedRoute && !hasSessionCookie) {
     return response;
   }
 
   // Fast-path unauthenticated hits on protected routes when no session cookie exists
-  if (protectedRoute && (!env.supabaseConfigured || !hasSessionCookie)) {
+  if (protectedRoute && (!hasSupabaseConfig || !hasSessionCookie)) {
     const target = pathname.startsWith("/admin") ? "/admin/login" : "/login";
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = target;
@@ -46,7 +55,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (!env.supabaseConfigured) {
+  if (!hasSupabaseConfig) {
     return response;
   }
 
@@ -56,7 +65,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   let nextResponse = response;
-  const supabase = createServerClient(env.supabaseUrl, env.supabasePublishableKey, {
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
