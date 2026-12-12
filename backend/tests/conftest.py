@@ -21,8 +21,12 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
         "CLOUDINARY_CLOUD_NAME",
         "CLOUDINARY_API_KEY",
         "CLOUDINARY_API_SECRET",
+        "RESEND_API_KEY",
+        "RESEND_WEBHOOK_SECRET",
+        "EMAIL_TEST_RECIPIENT",
     ):
         monkeypatch.setenv(var, "")
+    monkeypatch.setenv("EMAIL_WEBHOOKS_ENABLED", "false")
 
     get_settings.cache_clear()
     app = create_application()

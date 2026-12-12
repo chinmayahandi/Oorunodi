@@ -8,9 +8,11 @@
   <style>
     @media only screen and (max-width: 600px) {
       .email-container { width: 100% !important; }
-      .email-padding { padding: 24px 18px !important; }
-      .email-header-padding { padding: 22px 18px !important; }
+      .email-padding { padding: 26px 20px !important; }
+      .email-header-padding { padding: 22px 20px !important; }
+      .email-footer-padding { padding: 20px !important; }
       .cta-button { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
+      .header-badge { display: none !important; }
     }
   </style>
 </head>
@@ -18,18 +20,22 @@
   <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#FFF9EF;">{{PREHEADER}}</div>
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#FFF9EF; width:100%;">
     <tr>
-      <td align="center" style="padding:28px 12px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="email-container" style="max-width:600px; width:100%; background-color:#FFFFFF; border:1px solid #E5E0D5; border-radius:16px; overflow:hidden; box-shadow:0 4px 18px rgba(23,43,36,0.06);">
-          <!-- Header -->
+      <td align="center" style="padding:32px 12px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="email-container" style="max-width:600px; width:100%; background-color:#FFFFFF; border:1px solid #E5DFD2; border-radius:16px; overflow:hidden; box-shadow:0 6px 22px rgba(6,78,59,0.08);">
+          <!-- Heritage Gold Top Accent -->
           <tr>
-            <td class="email-header-padding" style="background-color:#064E3B; padding:24px 32px; border-bottom:4px solid #F5B700;">
+            <td style="background-color:#F5B700; height:4px; line-height:4px; font-size:1px;">&nbsp;</td>
+          </tr>
+          <!-- Deep Emerald Header -->
+          <tr>
+            <td class="email-header-padding" style="background-color:#064E3B; padding:24px 32px; border-bottom:3px solid #F5B700;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
                   <td align="left" style="vertical-align:middle;">
                     {{BRAND_HEADER}}
                   </td>
-                  <td align="right" style="vertical-align:middle;">
-                    <span style="display:inline-block; background-color:#126B45; color:#F5B700; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; padding:5px 10px; border-radius:999px; border:1px solid rgba(245,183,0,0.4);">{{CATEGORY_BADGE}}</span>
+                  <td align="right" class="header-badge" style="vertical-align:middle;">
+                    <span style="display:inline-block; background-color:#126B45; color:#F5B700; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; padding:6px 12px; border-radius:999px; border:1px solid rgba(245,183,0,0.45);">{{CATEGORY_BADGE}}</span>
                   </td>
                 </tr>
               </table>
@@ -37,20 +43,30 @@
           </tr>
           <!-- Main Body -->
           <tr>
-            <td class="email-padding" style="padding:32px 32px 24px 32px;">
+            <td class="email-padding" style="padding:34px 32px 28px 32px;">
               {{BODY_HTML}}
             </td>
           </tr>
-          <!-- Footer -->
+          <!-- Subtle Heritage Divider -->
           <tr>
-            <td style="background-color:#F8F5EE; padding:22px 32px; border-top:1px solid #EAE4D7;">
-              <p style="margin:0 0 6px 0; font-size:13px; font-weight:700; color:#064E3B;">OoruNodi</p>
-              <p style="margin:0 0 10px 0; font-size:12px; line-height:1.5; color:#475569;">
-                Explore Local. Discover More. Smart Local Tourism Business Portal for Karnataka, India.
+            <td style="padding:0 32px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td style="border-top:1px solid #EAE2CF; height:1px; line-height:1px; font-size:1px;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <!-- Branded Footer -->
+          <tr>
+            <td class="email-footer-padding" style="background-color:#FAF6EC; padding:22px 32px;">
+              <p style="margin:0 0 4px 0; font-size:14px; font-weight:800; color:#064E3B; letter-spacing:-0.01em;">OoruNodi</p>
+              <p style="margin:0 0 10px 0; font-size:12px; line-height:1.55; color:#475569;">
+                Explore Local. Discover More. &bull; Smart Local Tourism Portal for Karnataka, India.
               </p>
-              <p style="margin:0; font-size:11px; line-height:1.5; color:#64748B;">
-                &copy; {{YEAR}} OoruNodi. All rights reserved. Visit <a href="{{APP_URL}}" style="color:#126B45; text-decoration:underline;">oorunodi.online</a>.
-                This is an automated service notification; please do not share private verification links with anyone.
+              <p style="margin:0; font-size:11px; line-height:1.55; color:#64748B;">
+                &copy; {{YEAR}} OoruNodi (<a href="{{APP_URL}}" style="color:#126B45; font-weight:600; text-decoration:underline;">oorunodi.online</a>).
+                Please keep account verification and recovery links confidential.
               </p>
             </td>
           </tr>

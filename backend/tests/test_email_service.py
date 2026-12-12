@@ -137,7 +137,7 @@ def _base_email_settings(**overrides: Any) -> Settings:
         "APP_ENV": "test",
         "RESEND_API_KEY": SecretStr("re_test_placeholder_key"),
         "RESEND_FROM_NAME": "OoruNodi",
-        "RESEND_SENDING_DOMAIN": "mail.oorunodi.online",
+        "RESEND_SENDING_DOMAIN": "oorunodi.online",
         "EMAIL_ENABLED": True,
         "EMAIL_TIMEOUT_SECONDS": 5.0,
         "EMAIL_MAX_RETRIES": 2,
@@ -151,13 +151,13 @@ def _base_email_settings(**overrides: Any) -> Settings:
 def test_email_config_validates_sender_domain_logo_and_headers() -> None:
     cfg = _base_email_settings()
     service = EmailService(settings=cfg, email_repo=_InMemoryEmailRepo())  # type: ignore[arg-type]
-    assert service.formatted_sender("auth") == "OoruNodi <auth@mail.oorunodi.online>"
-    assert service.formatted_sender("welcome") == "OoruNodi <welcome@mail.oorunodi.online>"
-    assert service.formatted_sender("business") == "OoruNodi <business@mail.oorunodi.online>"
-    assert service.formatted_sender("bookings") == "OoruNodi <bookings@mail.oorunodi.online>"
-    assert service.formatted_sender("payments") == "OoruNodi <payments@mail.oorunodi.online>"
-    assert service.formatted_sender("notifications") == "OoruNodi <notifications@mail.oorunodi.online>"
-    assert service.formatted_sender("security") == "OoruNodi <security@mail.oorunodi.online>"
+    assert service.formatted_sender("auth") == "OoruNodi <auth@oorunodi.online>"
+    assert service.formatted_sender("welcome") == "OoruNodi <welcome@oorunodi.online>"
+    assert service.formatted_sender("business") == "OoruNodi <business@oorunodi.online>"
+    assert service.formatted_sender("bookings") == "OoruNodi <bookings@oorunodi.online>"
+    assert service.formatted_sender("payments") == "OoruNodi <payments@oorunodi.online>"
+    assert service.formatted_sender("notifications") == "OoruNodi <notifications@oorunodi.online>"
+    assert service.formatted_sender("security") == "OoruNodi <security@oorunodi.online>"
 
     with pytest.raises(ValueError, match="RESEND_SENDING_DOMAIN"):
         _base_email_settings(EMAIL_FROM_AUTH="auth@untrusted.example.com")
@@ -176,7 +176,7 @@ def test_templates_escape_html_include_text_and_exclude_dev_or_localhost() -> No
         recipient_name='<script>alert("xss")</script>',
         role="tourist",
     )
-    assert tourist_mail.subject == "Welcome to OoruNodi!"
+    assert tourist_mail.subject == "Welcome to OoruNodi, your journey starts here!"
     assert "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;" in tourist_mail.html
     assert "<script>" not in tourist_mail.html
     assert "Phase 1" not in tourist_mail.html and "Phase 2" not in tourist_mail.html and "Phase 3" not in tourist_mail.html
@@ -187,7 +187,8 @@ def test_templates_escape_html_include_text_and_exclude_dev_or_localhost() -> No
         recipient_name="Meera Hegde",
         role="business_owner",
     )
-    assert "Welcome to OoruNodi Partners, Meera Hegde!" in business_mail.html
+    assert business_mail.subject == "Welcome to OoruNodi Business"
+    assert "Welcome to OoruNodi Business, Meera Hegde!" in business_mail.html
     assert "Business Dashboard" in business_mail.text
 
     # Verify Supabase GoTrue HTML templates preserve template variables and omit JS/localhost img URLs
@@ -227,6 +228,17 @@ def test_welcome_email_idempotency_prevents_duplicates_and_rejects_header_inject
     assert second.status == "accepted"
     assert second.skipped_duplicate is True
     assert len(client.calls) == 1
+
+    # Verify password-changed security notification sends via security identity
+    pwd_res = service.send_password_changed_email(
+        user_id="user-uuid-123",
+        recipient_email="traveler@example.com",
+        full_name="Asha Rao",
+        idempotency_key="pwd-changed-1",
+    )
+    assert pwd_res.status == "accepted"
+    assert client.calls[-1]["from_address"] == "OoruNodi <security@oorunodi.online>"
+    assert client.calls[-1]["subject"] == "Your OoruNodi password has been updated"
 
     with pytest.raises(ValueError):
         service.send_general_notification_email(
@@ -324,6 +336,7 @@ def test_webhook_signature_verification_and_admin_endpoints(
         == 401
     )
     assert client.post("/api/v1/auth/welcome").status_code == 401
+    assert client.post("/api/v1/auth/password-changed").status_code == 401
 
     # Tourist role must get 403 on admin email controls
     client.app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(  # type: ignore[attr-defined]
@@ -394,6 +407,7 @@ def test_webhook_signature_verification_and_admin_endpoints(
     assert resp.status_code == 503
 
     monkeypatch.setenv("RESEND_WEBHOOK_SECRET", whsec)
+    monkeypatch.setenv("EMAIL_WEBHOOKS_ENABLED", "true")
     from app.core.config import get_settings
     from app.api.v1 import webhooks
 

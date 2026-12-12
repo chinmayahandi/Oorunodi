@@ -5,63 +5,88 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="x-apple-disable-message-reformatting" />
   <title>Reset your OoruNodi password</title>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .email-container { width: 100% !important; }
+      .email-padding { padding: 26px 20px !important; }
+      .email-header-padding { padding: 22px 20px !important; }
+      .cta-button { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; }
+      .header-badge { display: none !important; }
+    }
+  </style>
 </head>
-<body style="margin:0; padding:0; background-color:#FFF9EF; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#172B24;">
-  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#FFF9EF;">Use this secure link to reset your OoruNodi password.</div>
+<body style="margin:0; padding:0; background-color:#FFF9EF; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#172B24; -webkit-font-smoothing:antialiased;">
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#FFF9EF;">Use this secure one-time link to reset your OoruNodi password.</div>
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#FFF9EF; width:100%;">
     <tr>
-      <td align="center" style="padding:28px 12px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px; width:100%; background-color:#FFFFFF; border:1px solid #E5E0D5; border-radius:16px; overflow:hidden;">
+      <td align="center" style="padding:32px 12px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="email-container" style="max-width:600px; width:100%; background-color:#FFFFFF; border:1px solid #E5DFD2; border-radius:16px; overflow:hidden;">
           <tr>
-            <td style="background-color:#064E3B; padding:24px 32px; border-bottom:4px solid #F5B700;">
+            <td style="background-color:#F5B700; height:4px; line-height:4px; font-size:1px;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td class="email-header-padding" style="background-color:#064E3B; padding:24px 32px; border-bottom:3px solid #F5B700;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
                   <td align="left" style="vertical-align:middle;">
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td style="padding-right:12px; vertical-align:middle;">
-                          <img src="https://res.cloudinary.com/dbq1w6izr/image/upload/w_120,c_limit,q_auto/v1797008156/oorunodi/system/branding/oorunodi-karnataka-map.png" alt="OoruNodi" width="44" height="52" style="display:block; border:0; max-width:44px; height:auto;" />
+                          <div style="background-color:#FFF9EF; border:1px solid rgba(245,183,0,0.7); border-radius:10px; padding:4px; display:inline-block;">
+                            <img src="https://res.cloudinary.com/dbq1w6izr/image/upload/w_120,c_limit,q_auto/v1797008156/oorunodi/system/branding/oorunodi-karnataka-map.png" alt="OoruNodi — Karnataka Local Tourism" width="40" height="47" style="display:block; border:0; max-width:40px; height:auto; color:#064E3B; font-size:12px; font-weight:700;" />
+                          </div>
                         </td>
                         <td style="vertical-align:middle;">
-                          <div style="font-size:20px; font-weight:800; color:#FFFFFF; line-height:1.15;">OoruNodi</div>
-                          <div style="font-size:11px; color:#F5B700; font-weight:600; letter-spacing:0.03em; margin-top:2px;">Explore Local. Discover More.</div>
+                          <div style="font-size:21px; font-weight:800; color:#FFFFFF; line-height:1.15;">OoruNodi</div>
+                          <div style="font-size:11px; color:#F5B700; font-weight:600; letter-spacing:0.04em; margin-top:2px;">Explore Local. Discover More.</div>
                         </td>
                       </tr>
                     </table>
                   </td>
-                  <td align="right" style="vertical-align:middle;">
-                    <span style="display:inline-block; background-color:#126B45; color:#F5B700; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; padding:5px 10px; border-radius:999px;">Password Recovery</span>
+                  <td align="right" class="header-badge" style="vertical-align:middle;">
+                    <span style="display:inline-block; background-color:#126B45; color:#F5B700; font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; padding:6px 12px; border-radius:999px; border:1px solid rgba(245,183,0,0.45);">Password Recovery</span>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td style="padding:32px 32px 24px 32px;">
-              <h1 style="margin:0 0 12px 0; font-size:24px; line-height:1.25; font-weight:700; color:#064E3B;">Reset your OoruNodi password</h1>
-              <p style="margin:0 0 16px 0; font-size:15px; line-height:1.65; color:#172B24;">
-                We received a password recovery request for the OoruNodi account associated with <strong>{{ .Email }}</strong>. Click the button below to choose a new password.
+            <td class="email-padding" style="padding:34px 32px 28px 32px;">
+              <p style="margin:0 0 8px 0; font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#126B45;">Account Security</p>
+              <h1 style="margin:0 0 14px 0; font-size:25px; line-height:1.25; font-weight:800; color:#064E3B;">Reset your OoruNodi password</h1>
+              <p style="margin:0 0 14px 0; font-size:15px; line-height:1.68; color:#172B24;">
+                Hello,
               </p>
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
+              <p style="margin:0 0 22px 0; font-size:15px; line-height:1.68; color:#172B24;">
+                We received a password recovery request for the OoruNodi account registered with <strong>{{ .Email }}</strong>. Click the button below to choose a strong new password.
+              </p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;">
                 <tr>
                   <td>
-                    <a href="{{ .ConfirmationURL }}" style="display:inline-block; background-color:#126B45; color:#FFFFFF; font-size:15px; font-weight:700; text-decoration:none; padding:13px 26px; border-radius:10px;">Reset Password</a>
+                    <a href="{{ .ConfirmationURL }}" class="cta-button" style="display:inline-block; background-color:#126B45; color:#FFFFFF; font-size:15px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:10px;">Reset Password</a>
                   </td>
                 </tr>
               </table>
-              <div style="background-color:#FFF9EF; border-left:3px solid #F5B700; padding:14px 16px; border-radius:8px; margin:0 0 18px 0; font-size:13px; line-height:1.55; color:#172B24;">
-                <strong>Did not request this reset?</strong> You can safely ignore this email &mdash; your existing password will remain unchanged. This recovery link expires automatically and works only once.
-              </div>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#FFF9EF; border:1px solid #EAE2CF; border-left:4px solid #F5B700; border-radius:10px; margin:0 0 18px 0;">
+                <tr>
+                  <td style="padding:16px 18px; font-size:13px; line-height:1.6; color:#172B24;">
+                    <strong>Security &amp; Link Expiry:</strong>
+                    <br />&bull; This recovery link expires automatically (default 1 hour) and is valid for a single use.
+                    <br />&bull; If you did not request a password reset, you can safely ignore this email &mdash; your password remains unchanged.
+                    <br />&bull; Never share this recovery link with anyone.
+                  </td>
+                </tr>
+              </table>
               <p style="margin:0; font-size:12px; line-height:1.6; color:#64748B;">
-                Never forward this email or share recovery links. If the link has expired, request a new one at <a href="{{ .SiteURL }}/forgot-password" style="color:#126B45; text-decoration:underline;">{{ .SiteURL }}/forgot-password</a>.
+                Need a new link? Visit <a href="{{ .SiteURL }}/forgot-password" style="color:#126B45; font-weight:600; text-decoration:underline;">{{ .SiteURL }}/forgot-password</a>.
               </p>
             </td>
           </tr>
           <tr>
-            <td style="background-color:#F8F5EE; padding:20px 32px; border-top:1px solid #EAE4D7;">
-              <p style="margin:0 0 4px 0; font-size:13px; font-weight:700; color:#064E3B;">OoruNodi</p>
-              <p style="margin:0; font-size:11px; line-height:1.5; color:#64748B;">
-                Smart Local Tourism Business Portal &bull; Karnataka, India
+            <td style="background-color:#FAF6EC; padding:22px 32px; border-top:1px solid #EAE2CF;">
+              <p style="margin:0 0 4px 0; font-size:14px; font-weight:800; color:#064E3B;">OoruNodi</p>
+              <p style="margin:0; font-size:12px; line-height:1.55; color:#64748B;">
+                Explore Local. Discover More. &bull; Smart Local Tourism Portal for Karnataka, India.
               </p>
             </td>
           </tr>

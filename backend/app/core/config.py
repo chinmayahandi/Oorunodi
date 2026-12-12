@@ -59,15 +59,17 @@ class Settings(BaseSettings):
     # Transactional Email Configuration (Resend — strictly server-side)
     RESEND_API_KEY: SecretStr | None = None
     RESEND_WEBHOOK_SECRET: SecretStr | None = None
+    EMAIL_PROVIDER: Literal["resend"] = "resend"
+    EMAIL_WEBHOOKS_ENABLED: bool = False
     RESEND_FROM_NAME: str = Field(default="OoruNodi", min_length=1, max_length=80)
-    RESEND_SENDING_DOMAIN: str = Field(default="mail.oorunodi.online", min_length=3, max_length=255)
-    EMAIL_FROM_AUTH: EmailStr = "auth@mail.oorunodi.online"
-    EMAIL_FROM_WELCOME: EmailStr = "welcome@mail.oorunodi.online"
-    EMAIL_FROM_BUSINESS: EmailStr = "business@mail.oorunodi.online"
-    EMAIL_FROM_BOOKINGS: EmailStr = "bookings@mail.oorunodi.online"
-    EMAIL_FROM_PAYMENTS: EmailStr = "payments@mail.oorunodi.online"
-    EMAIL_FROM_NOTIFICATIONS: EmailStr = "notifications@mail.oorunodi.online"
-    EMAIL_FROM_SECURITY: EmailStr = "security@mail.oorunodi.online"
+    RESEND_SENDING_DOMAIN: str = Field(default="oorunodi.online", min_length=3, max_length=255)
+    EMAIL_FROM_AUTH: EmailStr = "auth@oorunodi.online"
+    EMAIL_FROM_WELCOME: EmailStr = "welcome@oorunodi.online"
+    EMAIL_FROM_BUSINESS: EmailStr = "business@oorunodi.online"
+    EMAIL_FROM_BOOKINGS: EmailStr = "bookings@oorunodi.online"
+    EMAIL_FROM_PAYMENTS: EmailStr = "payments@oorunodi.online"
+    EMAIL_FROM_NOTIFICATIONS: EmailStr = "notifications@oorunodi.online"
+    EMAIL_FROM_SECURITY: EmailStr = "security@oorunodi.online"
     EMAIL_ENABLED: bool = True
     EMAIL_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
     EMAIL_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
@@ -75,6 +77,7 @@ class Settings(BaseSettings):
     PRODUCTION_APP_URL: str = Field(default="https://oorunodi.online")
     EMAIL_BRAND_LOGO_URL: AnyHttpUrl | None = None
     EMAIL_REPLY_TO: EmailStr | None = None
+    EMAIL_TEST_RECIPIENT: EmailStr | None = None
 
     # Future Phase Integration Placeholders (unused in Phase 2/3)
     RAZORPAY_KEY_ID: SecretStr | None = None
@@ -93,6 +96,7 @@ class Settings(BaseSettings):
         "RESEND_WEBHOOK_SECRET",
         "EMAIL_BRAND_LOGO_URL",
         "EMAIL_REPLY_TO",
+        "EMAIL_TEST_RECIPIENT",
         "RAZORPAY_KEY_ID",
         "RAZORPAY_KEY_SECRET",
         "GEMINI_API_KEY",

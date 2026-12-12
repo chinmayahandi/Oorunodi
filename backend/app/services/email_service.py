@@ -207,6 +207,39 @@ class EmailService:
             template_context={"recipient_name": full_name, "role": resolved_role},
         )
 
+    def send_password_changed_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        full_name: str,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        """Send security alert notification when a user's password is actually updated."""
+        app_base = self._settings.APP_PUBLIC_URL.rstrip("/")
+        return self.send_structured_notification(
+            category="security",
+            template_identifier="password_changed",
+            recipient_email=recipient_email,
+            recipient_name=full_name,
+            subject="Your OoruNodi password has been updated",
+            category_badge="Security Alert",
+            heading="Your OoruNodi password has been updated",
+            lead_message=(
+                "This confirmation lets you know that the password for your OoruNodi account "
+                "was successfully updated. Active recovery sessions have been closed."
+            ),
+            details={"Account": recipient_email, "Security Action": "Password Updated"},
+            cta_label="Sign In with New Password",
+            cta_url=f"{app_base}/login",
+            security_note=(
+                "Did not authorize this password change? Reset your password immediately at "
+                f"{app_base}/forgot-password and contact support right away."
+            ),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
     def send_structured_notification(
         self,
         *,

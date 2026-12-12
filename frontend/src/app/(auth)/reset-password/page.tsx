@@ -13,7 +13,12 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/hooks/use-toast";
 import { evaluatePasswordStrength } from "@/lib/auth-validation";
-import { logoutAccount, updatePasswordAfterRecovery } from "@/services/auth.service";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  logoutAccount,
+  triggerPasswordChangedNotification,
+  updatePasswordAfterRecovery,
+} from "@/services/auth.service";
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -46,6 +51,13 @@ function ResetPasswordContent() {
     setSubmitting(true);
     try {
       await updatePasswordAfterRecovery(password);
+      const supabase = getSupabaseBrowserClient();
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) {
+          await triggerPasswordChangedNotification(data.session.access_token);
+        }
+      }
       // Revoke recovery session and prompt fresh login with new credentials
       await logoutAccount();
       setDone(true);

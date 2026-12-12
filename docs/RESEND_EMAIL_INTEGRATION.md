@@ -3,7 +3,7 @@
 **Project:** OoruNodi — Smart Local Tourism Business Portal  
 **Developer:** Chinmaya Handi  
 **Domain:** `oorunodi.online`  
-**Email Sending Subdomain:** `mail.oorunodi.online`  
+**Verified Sending Domain:** `oorunodi.online` (`status: verified`, region `ap-northeast-1`)  
 **Website Language:** English Only  
 
 ---
@@ -38,13 +38,13 @@ OoruNodi operates locally without requiring cloud deployment of the frontend or 
 
 | Purpose | Sender Header | Environment Variable |
 | --- | --- | --- |
-| Authentication (Supabase SMTP) | `OoruNodi <auth@mail.oorunodi.online>` | `EMAIL_FROM_AUTH` |
-| Post-Verification Welcome | `OoruNodi <welcome@mail.oorunodi.online>` | `EMAIL_FROM_WELCOME` |
-| Business Notifications | `OoruNodi <business@mail.oorunodi.online>` | `EMAIL_FROM_BUSINESS` |
-| Booking Notifications | `OoruNodi <bookings@mail.oorunodi.online>` | `EMAIL_FROM_BOOKINGS` |
-| Payment Notifications | `OoruNodi <payments@mail.oorunodi.online>` | `EMAIL_FROM_PAYMENTS` |
-| General Notifications | `OoruNodi <notifications@mail.oorunodi.online>` | `EMAIL_FROM_NOTIFICATIONS` |
-| Security Alerts | `OoruNodi <security@mail.oorunodi.online>` | `EMAIL_FROM_SECURITY` |
+| Authentication (Supabase SMTP) | `OoruNodi <auth@oorunodi.online>` | `EMAIL_FROM_AUTH` |
+| Post-Verification Welcome | `OoruNodi <welcome@oorunodi.online>` | `EMAIL_FROM_WELCOME` |
+| Business Notifications | `OoruNodi <business@oorunodi.online>` | `EMAIL_FROM_BUSINESS` |
+| Booking Notifications | `OoruNodi <bookings@oorunodi.online>` | `EMAIL_FROM_BOOKINGS` |
+| Payment Notifications | `OoruNodi <payments@oorunodi.online>` | `EMAIL_FROM_PAYMENTS` |
+| General Notifications | `OoruNodi <notifications@oorunodi.online>` | `EMAIL_FROM_NOTIFICATIONS` |
+| Security Alerts | `OoruNodi <security@oorunodi.online>` | `EMAIL_FROM_SECURITY` |
 
 ---
 

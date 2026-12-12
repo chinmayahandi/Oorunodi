@@ -45,9 +45,9 @@ async def handle_resend_webhook(
 ) -> APIResponse[dict[str, str]]:
     """Verify Resend webhook signature and process delivery status updates safely."""
     settings = get_settings()
-    if not settings.RESEND_WEBHOOK_SECRET:
+    if not settings.EMAIL_WEBHOOKS_ENABLED or not settings.RESEND_WEBHOOK_SECRET:
         raise AppException(
-            message="Resend webhook receiver is not configured on this server.",
+            message="Resend webhook receiver is not enabled on this server.",
             code="WEBHOOK_NOT_CONFIGURED",
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )

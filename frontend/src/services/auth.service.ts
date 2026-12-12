@@ -303,3 +303,11 @@ export async function triggerWelcomeEmail(accessToken: string): Promise<void> {
     // Non-blocking: optional welcome delivery never interrupts user sign-in
   }
 }
+
+export async function triggerPasswordChangedNotification(accessToken: string): Promise<void> {
+  try {
+    await apiClient.post<{ status: string }>("/auth/password-changed", undefined, { accessToken });
+  } catch {
+    // Non-blocking: failure of notification email must never prevent recovery logout
+  }
+}

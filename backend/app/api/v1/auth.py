@@ -1,5 +1,7 @@
 """Authentication session and current identity endpoints."""
 
+import time
+
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 
 from app.core.config import get_settings
@@ -146,4 +148,61 @@ async def send_post_verification_welcome(
         request=request,
         data={"status": "queued", "idempotency_key": f"welcome:{current_user.user_id}"},
         message="Welcome email processing scheduled.",
+    )
+
+
+def _dispatch_password_changed_background(
+    *,
+    service: EmailService,
+    user_id: str,
+    recipient_email: str,
+    full_name: str,
+    idempotency_key: str,
+) -> None:
+    try:
+        service.send_password_changed_email(
+            user_id=user_id,
+            recipient_email=recipient_email,
+            full_name=full_name,
+            idempotency_key=idempotency_key,
+        )
+    except Exception:
+        pass
+
+
+@router.post(
+    "/password-changed",
+    response_model=APIResponse[dict[str, str]],
+    summary="Send Password Changed Security Notification",
+)
+async def send_password_changed_notification(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(auth_rate_limiter.check),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    email_service: EmailService = Depends(get_email_service),
+) -> APIResponse[dict[str, str]]:
+    """Notify the authenticated user via Resend only after a verified password update."""
+    settings = get_settings()
+    if not settings.resend_configured:
+        return success_response(
+            request=request,
+            data={"status": "skipped_not_configured"},
+            message="Transactional email is currently unconfigured.",
+        )
+
+    minute_bucket = int(time.time() // 60)
+    idem_key = f"password-changed:{current_user.user_id}:{minute_bucket}"
+    background_tasks.add_task(
+        _dispatch_password_changed_background,
+        service=email_service,
+        user_id=current_user.user_id,
+        recipient_email=current_user.email,
+        full_name=current_user.full_name,
+        idempotency_key=idem_key,
+    )
+    return success_response(
+        request=request,
+        data={"status": "queued", "idempotency_key": idem_key},
+        message="Password change security notification scheduled.",
     )

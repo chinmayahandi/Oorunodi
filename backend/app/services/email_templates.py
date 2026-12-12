@@ -41,17 +41,21 @@ def _render_brand_header(settings: Settings) -> str:
         return (
             '<table role="presentation" cellpadding="0" cellspacing="0" border="0">'
             "<tr>"
-            f'<td style="padding-right:12px; vertical-align:middle;"><img src="{escaped_logo}" alt="OoruNodi" width="44" height="52" style="display:block; border:0; max-width:44px; height:auto;" /></td>'
+            '<td style="padding-right:12px; vertical-align:middle;">'
+            '<div style="background-color:#FFF9EF; border:1px solid rgba(245,183,0,0.7); border-radius:10px; padding:4px; display:inline-block;">'
+            f'<img src="{escaped_logo}" alt="OoruNodi — Karnataka Local Tourism" width="40" height="47" style="display:block; border:0; max-width:40px; height:auto; color:#064E3B; font-size:12px; font-weight:700;" />'
+            "</div>"
+            "</td>"
             '<td style="vertical-align:middle;">'
-            '<div style="font-size:20px; font-weight:800; color:#FFFFFF; letter-spacing:-0.01em; line-height:1.15;">OoruNodi</div>'
-            '<div style="font-size:11px; color:#F5B700; font-weight:600; letter-spacing:0.03em; margin-top:2px;">Explore Local. Discover More.</div>'
+            '<div style="font-size:21px; font-weight:800; color:#FFFFFF; letter-spacing:-0.01em; line-height:1.15;">OoruNodi</div>'
+            '<div style="font-size:11px; color:#F5B700; font-weight:600; letter-spacing:0.04em; margin-top:2px;">Explore Local. Discover More.</div>'
             "</td>"
             "</tr>"
             "</table>"
         )
     return (
         '<div style="font-size:21px; font-weight:800; color:#FFFFFF; letter-spacing:-0.01em; line-height:1.15;">OoruNodi</div>'
-        '<div style="font-size:11px; color:#F5B700; font-weight:600; letter-spacing:0.03em; margin-top:3px;">Explore Local. Discover More.</div>'
+        '<div style="font-size:11px; color:#F5B700; font-weight:600; letter-spacing:0.04em; margin-top:3px;">Explore Local. Discover More.</div>'
     )
 
 
@@ -92,20 +96,23 @@ def render_welcome_email(
     login_url = f"{app_base}/login"
 
     if role == "business_owner":
+        subject = "Welcome to OoruNodi Business"
         template_name = "welcome_business.html"
         cta_url = f"{app_base}/business"
         badge = "Partner Account"
-        preheader = "Your OoruNodi partner email is verified. Sign in to view your business dashboard."
+        preheader = "Your OoruNodi Business email is verified. Sign in to view your onboarding dashboard."
         plain_intro = (
-            f"Welcome to OoruNodi Partners, {clean_name}!\n\n"
-            "Thank you for verifying your email address and registering as a local tourism business partner on OoruNodi.\n\n"
-            "Next steps:\n"
-            "- Sign in to your Business Dashboard to review your onboarding status.\n"
-            "- Prepare your registration and category details for verification review.\n"
+            f"Welcome to OoruNodi Business, {clean_name}!\n\n"
+            "Thank you for verifying your email address and registering as a local tourism partner on OoruNodi.\n\n"
+            "Next steps for business onboarding:\n"
+            "- Sign in to your Business Dashboard to check your onboarding status.\n"
+            "- Prepare your business registration details and service category information.\n"
+            "- Note: Your account email is verified, while business verification happens separately during onboarding review.\n"
             f"- Open Business Dashboard: {cta_url}\n"
             f"- Sign In: {login_url}\n"
         )
     else:
+        subject = "Welcome to OoruNodi, your journey starts here!"
         template_name = "welcome_tourist.html"
         cta_url = f"{app_base}/explore"
         badge = "Welcome"
@@ -114,13 +121,12 @@ def render_welcome_email(
             f"Welcome to OoruNodi, {clean_name}!\n\n"
             "Thank you for verifying your email address and joining OoruNodi, Karnataka's local tourism discovery platform.\n\n"
             "What you can explore:\n"
-            "- Browse districts, heritage towns, nature trails, and coastal destinations across Karnataka.\n"
-            "- Discover local homestays, tourist guides, food, cultural events, and handicrafts.\n"
+            "- Browse districts, heritage towns, Western Ghats trails, and coastal destinations across Karnataka.\n"
+            "- Discover local homestays, tourist guides, traditional food, cultural events, and handicrafts.\n"
             f"- Explore Karnataka: {cta_url}\n"
             f"- Sign In: {login_url}\n"
         )
 
-    subject = "Welcome to OoruNodi!"
     raw_fragment = _read_template(template_name)
     body_html = (
         raw_fragment.replace("{{RECIPIENT_NAME}}", html.escape(clean_name, quote=True))
