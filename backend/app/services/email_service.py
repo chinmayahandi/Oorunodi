@@ -636,6 +636,173 @@ class EmailService:
             idempotency_key=idempotency_key,
         )
 
+    def send_business_under_review_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        owner_name: str,
+        business_name: str,
+        registration_ref: str,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        return self.send_structured_notification(
+            category="business",
+            template_identifier="business_under_review",
+            recipient_email=recipient_email,
+            recipient_name=owner_name,
+            subject=f"Application under review: {business_name} | OoruNodi",
+            category_badge="Under Review",
+            heading="Your business application is under review",
+            lead_message=(
+                f"An OoruNodi administrator has started reviewing your business details and documents for {business_name}."
+            ),
+            details={"Business": business_name, "Reference ID": registration_ref, "Status": "Under Review"},
+            cta_label="Track Application Status",
+            cta_url=f"{self._settings.APP_PUBLIC_URL.rstrip('/')}/business",
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_business_correction_required_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        owner_name: str,
+        business_name: str,
+        registration_ref: str,
+        reason: str,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        return self.send_structured_notification(
+            category="business",
+            template_identifier="business_correction_required",
+            recipient_email=recipient_email,
+            recipient_name=owner_name,
+            subject=f"Correction required for {business_name} | OoruNodi",
+            category_badge="Correction Required",
+            heading="Please update your business application",
+            lead_message=(
+                f"Our verification team reviewed {business_name} and requested updates before approval can proceed."
+            ),
+            details={
+                "Business": business_name,
+                "Reference ID": registration_ref,
+                "Status": "Correction Required",
+                "Requested Updates": reason,
+            },
+            cta_label="Update & Resubmit Application",
+            cta_url=f"{self._settings.APP_PUBLIC_URL.rstrip('/')}/business",
+            security_note="Upload updated documents and edit your application inside your signed-in OoruNodi Business Portal.",
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_business_resubmitted_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        owner_name: str,
+        business_name: str,
+        registration_ref: str,
+        version_number: int,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        return self.send_structured_notification(
+            category="business",
+            template_identifier="business_resubmitted",
+            recipient_email=recipient_email,
+            recipient_name=owner_name,
+            subject=f"Resubmission received: {business_name} | OoruNodi",
+            category_badge="Resubmitted",
+            heading="Updated application received",
+            lead_message=(
+                f"Thank you for updating {business_name}. Revision v{version_number} has been queued for administrator review."
+            ),
+            details={
+                "Business": business_name,
+                "Reference ID": registration_ref,
+                "Revision": f"v{version_number}",
+                "Status": "Submitted",
+            },
+            cta_label="View Application",
+            cta_url=f"{self._settings.APP_PUBLIC_URL.rstrip('/')}/business",
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_business_suspended_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        owner_name: str,
+        business_name: str,
+        registration_ref: str,
+        reason: str,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        return self.send_structured_notification(
+            category="business",
+            template_identifier="business_suspended",
+            recipient_email=recipient_email,
+            recipient_name=owner_name,
+            subject=f"Business listing suspended: {business_name} | OoruNodi",
+            category_badge="Account Action",
+            heading="Your OoruNodi business listing has been suspended",
+            lead_message=(
+                f"Public visibility for {business_name} has been temporarily suspended while the issue below is addressed."
+            ),
+            details={
+                "Business": business_name,
+                "Reference ID": registration_ref,
+                "Status": "Suspended",
+                "Reason": reason,
+            },
+            cta_label="Open Business Portal",
+            cta_url=f"{self._settings.APP_PUBLIC_URL.rstrip('/')}/business",
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_business_reinstated_email(
+        self,
+        *,
+        user_id: str,
+        recipient_email: str,
+        owner_name: str,
+        business_name: str,
+        registration_ref: str,
+        reason: str | None,
+        idempotency_key: str,
+    ) -> EmailSendResult:
+        details = {
+            "Business": business_name,
+            "Reference ID": registration_ref,
+            "Status": "Approved & Active",
+        }
+        if reason:
+            details["Review Note"] = reason
+        return self.send_structured_notification(
+            category="business",
+            template_identifier="business_reinstated",
+            recipient_email=recipient_email,
+            recipient_name=owner_name,
+            subject=f"Business reinstated: {business_name} | OoruNodi",
+            category_badge="Reinstated",
+            heading="Your business listing has been reinstated",
+            lead_message=(
+                f"{business_name} has been reinstated by an OoruNodi administrator and is eligible for public discovery again."
+            ),
+            details=details,
+            cta_label="Open Business Dashboard",
+            cta_url=f"{self._settings.APP_PUBLIC_URL.rstrip('/')}/business",
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+
     def send_service_submitted_email(
         self,
         *,

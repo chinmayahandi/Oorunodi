@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SectionHeading } from "@/components/common/SectionHeading";
+import { FilterDrawer } from "@/components/public/FilterDrawer";
 import { PaginationLinks, PublicBusinessCard } from "@/components/public/TourismCards";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { getPublicBusinesses, getPublicDistricts } from "@/services/public.servi
 export const metadata: Metadata = {
   title: "Verified Local Tourism Businesses",
   description:
-    "Browse verified and published local tourism businesses across Karnataka by district, category, and rating.",
+    "Browse verified local tourism businesses across Karnataka by district and service category.",
   alternates: { canonical: "/businesses" },
 };
 
@@ -28,7 +29,6 @@ export default async function BusinessesDirectoryPage({
   const q = typeof sp.q === "string" ? sp.q : "";
   const district = typeof sp.district === "string" ? sp.district : "";
   const category = typeof sp.category === "string" ? sp.category : "";
-  const minRating = typeof sp.min_rating === "string" ? sp.min_rating : "";
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
   const [bizData, districtsData] = await Promise.all([
@@ -36,7 +36,6 @@ export default async function BusinessesDirectoryPage({
       q: q || undefined,
       district: district || undefined,
       category: category || undefined,
-      min_rating: minRating ? Number(minRating) : undefined,
       page,
       page_size: 12,
     }),
@@ -45,28 +44,29 @@ export default async function BusinessesDirectoryPage({
 
   const items = bizData?.items ?? [];
   const meta = bizData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
+  const activeFilterCount = [q, district, category].filter(Boolean).length;
 
   return (
-    <div className="py-10 sm:py-14">
-      <Container className="space-y-8">
-        <div className="space-y-4">
+    <div className="py-8 sm:py-12">
+      <Container className="space-y-6 sm:space-y-8">
+        <div className="space-y-3">
           <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Local Businesses" }]} />
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
-              eyebrow="Approved & Published Only"
-              title="Local Tourism Business Directory"
-              description="Only businesses with approved verification and active publication status appear here. Unverified or draft listings remain private."
+              eyebrow="Verified Partners"
+              title="Local Tourism Businesses"
+              description="Discover approved local stays, certified guides, regional eateries, artisans, and rural hospitality operators across Karnataka."
             />
             <Button variant="primary" size="sm" asChild>
-              <Link href="/register/business">Register Your Business</Link>
+              <Link href="/register/business">Register Business</Link>
             </Button>
           </div>
         </div>
 
-        <form
-          method="GET"
+        <FilterDrawer
           action="/businesses"
-          className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-white p-4 sm:grid-cols-2 lg:grid-cols-5 ooru-card-shadow"
+          resetHref="/businesses"
+          activeFilterCount={activeFilterCount}
         >
           <input
             type="search"
@@ -74,13 +74,13 @@ export default async function BusinessesDirectoryPage({
             defaultValue={q}
             placeholder="Search verified businesses..."
             aria-label="Search verified businesses"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-4"
           />
           <select
             name="district"
             defaultValue={district}
             aria-label="Filter by district"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-3"
           >
             <option value="">All Districts</option>
             {(districtsData?.items ?? []).map((d) => (
@@ -93,7 +93,7 @@ export default async function BusinessesDirectoryPage({
             name="category"
             defaultValue={category}
             aria-label="Filter by service category"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-3"
           >
             <option value="">All 8 Categories</option>
             {SERVICE_CATEGORIES.map((c) => (
@@ -102,27 +102,7 @@ export default async function BusinessesDirectoryPage({
               </option>
             ))}
           </select>
-          <select
-            name="min_rating"
-            defaultValue={minRating}
-            aria-label="Minimum rating"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
-          >
-            <option value="">Any Rating</option>
-            <option value="4">4.0+ Stars</option>
-            <option value="3">3.0+ Stars</option>
-          </select>
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="md" className="flex-1">
-              Filter
-            </Button>
-            {(q || district || category || minRating) && (
-              <Button variant="ghost" size="md" asChild>
-                <Link href="/businesses">Reset</Link>
-              </Button>
-            )}
-          </div>
-        </form>
+        </FilterDrawer>
 
         {items.length > 0 ? (
           <>
@@ -135,7 +115,7 @@ export default async function BusinessesDirectoryPage({
               page={meta.page}
               totalPages={meta.total_pages}
               basePath="/businesses"
-              queryParams={{ q, district, category, min_rating: minRating }}
+              queryParams={{ q, district, category }}
             />
           </>
         ) : (

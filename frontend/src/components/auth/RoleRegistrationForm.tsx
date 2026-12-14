@@ -167,7 +167,7 @@ export function RoleRegistrationForm({ role }: RoleRegistrationFormProps) {
         helperText={
           isBusiness
             ? "Required for verified business contact during partner verification."
-            : "Optional — used for booking and trip notifications."
+            : "Optional — used for account and trip updates."
         }
         required={isBusiness}
         autoComplete="tel"

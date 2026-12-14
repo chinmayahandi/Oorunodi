@@ -1,7 +1,8 @@
 """MFA-protected administrator identity and access-check endpoints."""
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
 
+from app.api.v1.bookings import get_booking_service
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.permissions import AuthenticatedUser, require_admin_with_mfa
@@ -11,11 +12,52 @@ from app.repositories.audit_repository import AuditRepository
 from app.repositories.public_repository import invalidate_public_cache
 from app.schemas.admin import AdminAccessSummary
 from app.schemas.auth import AdminInvitationRequest
+from app.schemas.booking import (
+    AdminFinanceOverviewResponse,
+    AdminRefundRequest,
+    BookingDetailOut,
+    CommissionSettingOut,
+    CommissionSettingUpsertRequest,
+    PaginatedBookingListResponse,
+    SimulatedSettlementActionRequest,
+    SimulatedSettlementOut,
+)
+from app.schemas.business import (
+    AdminBusinessDecisionRequest,
+    AdminBusinessDetail,
+    AdminBusinessListResponse,
+    AdminCategoryDecisionRequest,
+    AdminDocumentDecisionRequest,
+)
+from app.schemas.dashboard import (
+    AdminCategoryItem,
+    AdminCategoryUpdateRequest,
+    AdminDestinationCreateRequest,
+    AdminDestinationItem,
+    AdminDestinationUpdateRequest,
+    AdminOverviewResponse,
+    AdminReportResponse,
+    AdminReportType,
+    AdminTouristListItem,
+    AdminTouristStatusUpdateRequest,
+    PaginatedAdminAuditLogResponse,
+    PaginatedAdminDestinationResponse,
+    PaginatedAdminTouristResponse,
+)
 from app.schemas.email import AdminTestEmailRequest, EmailSendResult, ResendDomainSummary
 from app.schemas.response import APIResponse
+from app.schemas.service import (
+    AdminServiceModerationRequest,
+    PaginatedServiceListResponse,
+    ServiceDetailOut,
+)
 from app.services.auth_email_service import AuthEmailService
+from app.services.booking_service import BookingService
+from app.services.business_service import BusinessService
+from app.services.dashboard_service import DashboardService
 from app.services.email_service import EmailService
 from app.services.email_templates import render_notification_email, render_welcome_email
+from app.services.service_management_service import ServiceManagementService
 from app.utils.response import success_response
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
@@ -39,6 +81,16 @@ def get_resend_client() -> ResendClient:
 def get_auth_email_service() -> AuthEmailService:
     """Dependency provider for MFA-protected admin invitations."""
     return AuthEmailService()
+
+
+def get_business_service() -> BusinessService:
+    """Dependency provider for admin business verification service."""
+    return BusinessService()
+
+
+def get_service_management_service() -> ServiceManagementService:
+    """Dependency provider for admin service moderation oversight."""
+    return ServiceManagementService()
 
 
 def _build_admin_summary(user: AuthenticatedUser) -> AdminAccessSummary:
@@ -280,4 +332,671 @@ def invite_administrator_account(
         request=request,
         data=result,
         message="Administrator invitation sent via Resend.",
+    )
+
+
+@router.get(
+    "/businesses",
+    response_model=APIResponse[AdminBusinessListResponse],
+    summary="List Business Applications for Admin Verification",
+)
+async def list_admin_business_applications(
+    request: Request,
+    status_filter: str | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None),
+    district_id: str | None = Query(default=None),
+    category_slug: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=12, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    business_service: BusinessService = Depends(get_business_service),
+) -> APIResponse[AdminBusinessListResponse]:
+    """List, search, and filter business applications (MFA-protected admin only)."""
+    data = business_service.admin_list_applications(
+        status_filter=status_filter,
+        q=q,
+        district_id=district_id,
+        category_slug=category_slug,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Business applications retrieved.",
+    )
+
+
+@router.get(
+    "/businesses/{business_id}",
+    response_model=APIResponse[AdminBusinessDetail],
+    summary="Inspect Business Application & Verification History",
+)
+async def get_admin_business_detail(
+    request: Request,
+    business_id: str,
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    business_service: BusinessService = Depends(get_business_service),
+) -> APIResponse[AdminBusinessDetail]:
+    """Return full business application, documents, versions, and admin notes."""
+    detail = business_service.admin_get_detail(business_id)
+    return success_response(
+        request=request,
+        data=detail,
+        message="Business application inspection loaded.",
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/documents/{document_id}/decision",
+    response_model=APIResponse[AdminBusinessDetail],
+    summary="Approve or Reject an Individual Business Verification Document",
+)
+async def decide_business_document(
+    request: Request,
+    business_id: str,
+    document_id: str,
+    payload: AdminDocumentDecisionRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    business_service: BusinessService = Depends(get_business_service),
+) -> APIResponse[AdminBusinessDetail]:
+    detail = business_service.admin_decide_document(
+        admin=current_admin,
+        business_id=business_id,
+        document_id=document_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message=f"Document marked as {payload.decision}.",
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/categories/{category_id}/decision",
+    response_model=APIResponse[AdminBusinessDetail],
+    summary="Approve, Reject, Request Correction or Suspend a Specific Category",
+)
+async def decide_business_category(
+    request: Request,
+    business_id: str,
+    category_id: str,
+    payload: AdminCategoryDecisionRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    business_service: BusinessService = Depends(get_business_service),
+) -> APIResponse[AdminBusinessDetail]:
+    detail = business_service.admin_decide_category(
+        admin=current_admin,
+        business_id=business_id,
+        category_id=category_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message=f"Category status updated to {payload.decision}.",
+    )
+
+
+@router.post(
+    "/businesses/{business_id}/decision",
+    response_model=APIResponse[AdminBusinessDetail],
+    summary="Execute Controlled Business Application Verification Transition",
+)
+async def transition_business_application(
+    request: Request,
+    business_id: str,
+    payload: AdminBusinessDecisionRequest,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    business_service: BusinessService = Depends(get_business_service),
+) -> APIResponse[AdminBusinessDetail]:
+    detail = business_service.admin_transition_business(
+        admin=current_admin,
+        business_id=business_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+        background_tasks=background_tasks,
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message=f"Business application transition '{payload.action}' recorded.",
+    )
+
+
+def get_dashboard_service() -> DashboardService:
+    """Dependency provider for Phase 6 dashboard service."""
+    return DashboardService()
+
+
+@router.get(
+    "/overview",
+    response_model=APIResponse[AdminOverviewResponse],
+    summary="Get Administrator Overview Aggregate Metrics",
+)
+async def get_admin_overview(
+    request: Request,
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminOverviewResponse]:
+    data = dashboard_service.get_admin_overview()
+    return success_response(
+        request=request,
+        data=data,
+        message="Administrator overview statistics loaded.",
+    )
+
+
+@router.get(
+    "/tourists",
+    response_model=APIResponse[PaginatedAdminTouristResponse],
+    summary="List Registered Tourists for Admin Oversight",
+)
+async def list_admin_tourists(
+    request: Request,
+    q: str | None = Query(default=None),
+    account_status: str | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=15, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[PaginatedAdminTouristResponse]:
+    data = dashboard_service.admin_list_tourists(
+        q=q, account_status=account_status, page=page, page_size=page_size
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Tourist directory retrieved.",
+    )
+
+
+@router.patch(
+    "/tourists/{user_id}/status",
+    response_model=APIResponse[AdminTouristListItem],
+    summary="Restrict or Restore a Tourist Account with Audit Trail",
+)
+async def update_admin_tourist_status(
+    request: Request,
+    user_id: str,
+    payload: AdminTouristStatusUpdateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminTouristListItem]:
+    data = dashboard_service.admin_update_tourist_status(
+        admin=current_admin,
+        user_id=user_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message=f"Tourist account status updated to '{payload.account_status}'.",
+    )
+
+
+@router.get(
+    "/catalog/destinations",
+    response_model=APIResponse[PaginatedAdminDestinationResponse],
+    summary="List Karnataka Destinations for Admin Catalog Management",
+)
+async def list_admin_catalog_destinations(
+    request: Request,
+    q: str | None = Query(default=None),
+    district_id: str | None = Query(default=None),
+    publication_status: str | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[PaginatedAdminDestinationResponse]:
+    data = dashboard_service.admin_list_destinations(
+        q=q,
+        district_id=district_id,
+        publication_status=publication_status,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(request=request, data=data, message="Destinations catalog loaded.")
+
+
+@router.post(
+    "/catalog/destinations",
+    response_model=APIResponse[AdminDestinationItem],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Karnataka Destination in Catalog",
+)
+async def create_admin_catalog_destination(
+    request: Request,
+    payload: AdminDestinationCreateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminDestinationItem]:
+    data = dashboard_service.admin_create_destination(
+        admin=current_admin,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(request=request, data=data, message="Destination created.")
+
+
+@router.patch(
+    "/catalog/destinations/{destination_id}",
+    response_model=APIResponse[AdminDestinationItem],
+    summary="Update, Publish, Archive, or Feature a Karnataka Destination",
+)
+async def update_admin_catalog_destination(
+    request: Request,
+    destination_id: str,
+    payload: AdminDestinationUpdateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminDestinationItem]:
+    data = dashboard_service.admin_update_destination(
+        admin=current_admin,
+        destination_id=destination_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(request=request, data=data, message="Destination updated.")
+
+
+@router.get(
+    "/catalog/categories",
+    response_model=APIResponse[list[AdminCategoryItem]],
+    summary="List All Tourism Categories for Admin Catalog Management",
+)
+async def list_admin_catalog_categories(
+    request: Request,
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[list[AdminCategoryItem]]:
+    data = dashboard_service.admin_list_categories()
+    return success_response(request=request, data=data, message="Tourism categories loaded.")
+
+
+@router.patch(
+    "/catalog/categories/{category_id}",
+    response_model=APIResponse[AdminCategoryItem],
+    summary="Activate, Deactivate, or Update a Tourism Category",
+)
+async def update_admin_catalog_category(
+    request: Request,
+    category_id: str,
+    payload: AdminCategoryUpdateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminCategoryItem]:
+    data = dashboard_service.admin_update_category(
+        admin=current_admin,
+        category_id=category_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(request=request, data=data, message="Category updated.")
+
+
+@router.get(
+    "/reports",
+    response_model=APIResponse[AdminReportResponse],
+    summary="Generate Platform Activity & Directory Reports",
+)
+async def get_admin_report(
+    request: Request,
+    report_type: AdminReportType = Query(default="verification_status"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminReportResponse]:
+    data = dashboard_service.admin_generate_report(
+        report_type=report_type,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return success_response(request=request, data=data, message="Report generated.")
+
+
+@router.get(
+    "/reports/export",
+    summary="Export Platform Activity Report as CSV",
+)
+async def export_admin_report_csv(
+    report_type: AdminReportType = Query(default="verification_status"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> Response:
+    report = dashboard_service.admin_generate_report(
+        report_type=report_type,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    csv_text = dashboard_service.render_report_csv(report)
+    filename = f"oorunodi-{report_type}.csv"
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get(
+    "/audit-logs",
+    response_model=APIResponse[PaginatedAdminAuditLogResponse],
+    summary="List Administrative & Security Audit Logs",
+)
+async def list_admin_audit_logs(
+    request: Request,
+    event_type: str | None = Query(default=None),
+    resource_type: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[PaginatedAdminAuditLogResponse]:
+    data = dashboard_service.admin_list_audit_logs(
+        event_type=event_type,
+        resource_type=resource_type,
+        q=q,
+        start_date=start_date,
+        end_date=end_date,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(request=request, data=data, message="Audit logs retrieved.")
+
+
+@router.get(
+    "/services",
+    response_model=APIResponse[PaginatedServiceListResponse],
+    summary="List All Services Across Businesses for Admin Oversight",
+)
+async def list_admin_services(
+    request: Request,
+    business_id: str | None = Query(default=None),
+    category_slug: str | None = Query(default=None),
+    publication_status: str | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=12, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    service_mgr: ServiceManagementService = Depends(get_service_management_service),
+) -> APIResponse[PaginatedServiceListResponse]:
+    data = service_mgr.admin_list_services(
+        business_id=business_id,
+        category_slug=category_slug,
+        publication_status=publication_status,
+        q=q,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Services catalog retrieved for moderation.",
+    )
+
+
+@router.get(
+    "/services/{service_id}",
+    response_model=APIResponse[ServiceDetailOut],
+    summary="Inspect Service Details, Pricing, Availability & Moderation Logs",
+)
+async def get_admin_service_detail(
+    request: Request,
+    service_id: str,
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    service_mgr: ServiceManagementService = Depends(get_service_management_service),
+) -> APIResponse[ServiceDetailOut]:
+    detail = service_mgr.admin_get_service(service_id)
+    return success_response(
+        request=request,
+        data=detail,
+        message="Service inspection loaded.",
+    )
+
+
+@router.post(
+    "/services/{service_id}/moderate",
+    response_model=APIResponse[ServiceDetailOut],
+    summary="Unpublish, Archive or Restore a Service with Audit Trail",
+)
+async def moderate_admin_service(
+    request: Request,
+    service_id: str,
+    payload: AdminServiceModerationRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    service_mgr: ServiceManagementService = Depends(get_service_management_service),
+) -> APIResponse[ServiceDetailOut]:
+    detail = service_mgr.admin_moderate_service(
+        admin=current_admin,
+        service_id=service_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message=f"Service moderation '{payload.action}' recorded.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 7: Administrator Finance, Commissions, Refunds, Reconciliation & Settlements
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/finance/overview",
+    response_model=APIResponse[AdminFinanceOverviewResponse],
+    summary="Get Administrator Financial Overview, Payments, Commissions & Simulated Settlements",
+)
+async def get_admin_finance_overview(
+    request: Request,
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> APIResponse[AdminFinanceOverviewResponse]:
+    data = booking_service.get_admin_finance_overview(
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Financial overview loaded.",
+    )
+
+
+@router.get(
+    "/finance/bookings",
+    response_model=APIResponse[PaginatedBookingListResponse],
+    summary="List All Platform Bookings for Admin Finance Oversight",
+)
+async def list_admin_all_bookings(
+    request: Request,
+    status_filter: str | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=15, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> APIResponse[PaginatedBookingListResponse]:
+    rows = booking_service.repo.list_bookings_raw()
+    rows = [booking_service._expire_booking_if_needed(r) for r in rows]
+    data = booking_service._paginate_and_hydrate(
+        rows=rows, status_filter=status_filter, page=page, page_size=page_size
+    )
+    return success_response(request=request, data=data, message="Platform bookings loaded.")
+
+
+@router.post(
+    "/finance/commissions",
+    response_model=APIResponse[CommissionSettingOut],
+    summary="Update Global, Category, or Business Commission Rate",
+)
+async def upsert_admin_commission(
+    request: Request,
+    payload: CommissionSettingUpsertRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> APIResponse[CommissionSettingOut]:
+    data = booking_service.admin_upsert_commission(
+        admin=current_admin,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Commission rule updated for future bookings.",
+    )
+
+
+@router.post(
+    "/finance/settlements/{settlement_id}/complete",
+    response_model=APIResponse[SimulatedSettlementOut],
+    summary="Complete Eligible Simulated Settlement (Test Mode Ledger Only)",
+)
+async def complete_admin_simulated_settlement(
+    request: Request,
+    settlement_id: str,
+    payload: SimulatedSettlementActionRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> APIResponse[SimulatedSettlementOut]:
+    data = booking_service.admin_complete_simulated_settlement(
+        admin=current_admin,
+        settlement_id=settlement_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Simulated settlement completed in test ledger.",
+    )
+
+
+@router.post(
+    "/finance/bookings/{booking_id}/refund",
+    response_model=APIResponse[BookingDetailOut],
+    summary="Process Authorized Cashfree Sandbox Refund",
+)
+async def issue_admin_booking_refund(
+    request: Request,
+    booking_id: str,
+    payload: AdminRefundRequest,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> APIResponse[BookingDetailOut]:
+    detail = booking_service.admin_refund_booking(
+        admin=current_admin,
+        booking_id=booking_id,
+        payload=payload,
+        background_tasks=background_tasks,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message="Cashfree Sandbox refund processed.",
+    )
+
+
+@router.post(
+    "/finance/reconcile",
+    response_model=APIResponse[dict[str, int]],
+    summary="Reconcile Pending Cashfree Orders & Expire Overdue Unpaid Holds",
+)
+async def reconcile_admin_payments(
+    request: Request,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> APIResponse[dict[str, int]]:
+    result = booking_service.admin_reconcile_pending_payments(
+        admin=current_admin,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=result,
+        message="Pending payments and overdue holds reconciled.",
+    )
+
+
+@router.get(
+    "/finance/export.csv",
+    summary="Export Financial Settlements Report as CSV",
+)
+async def export_admin_finance_csv(
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> Response:
+    ov = booking_service.get_admin_finance_overview(start_date=start_date, end_date=end_date)
+    csv_text = booking_service.export_financial_csv(settlements=ov.settlements)
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="oorunodi-finance-report.csv"'},
+    )
+
+
+@router.get(
+    "/finance/export.pdf",
+    summary="Export Financial Settlements Report as PDF",
+)
+async def export_admin_finance_pdf(
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    booking_service: BookingService = Depends(get_booking_service),
+) -> Response:
+    pdf_bytes = booking_service.export_admin_finance_pdf(
+        start_date=start_date, end_date=end_date
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="oorunodi-finance-report.pdf"'},
     )

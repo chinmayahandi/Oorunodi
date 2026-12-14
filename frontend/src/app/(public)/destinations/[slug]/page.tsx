@@ -11,6 +11,7 @@ import {
   PublicCategoryCard,
   PublicDestinationCard,
 } from "@/components/public/TourismCards";
+import { SaveToggleButton } from "@/components/public/SaveToggleButton";
 import { TourismMapWrapper } from "@/components/public/TourismMapWrapper";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
@@ -133,9 +134,17 @@ export default async function DestinationDetailPage({
                 ))}
               </div>
 
-              <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
-                {destination.name}
-              </h1>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h1 className="font-display text-3xl font-bold text-ink sm:text-4xl">
+                  {destination.name}
+                </h1>
+                <SaveToggleButton
+                  itemType="destination"
+                  itemId={destination.id}
+                  itemTitle={destination.name}
+                  variant="button"
+                />
+              </div>
               {destination.locality && (
                 <p className="text-sm font-medium text-secondary-ink">{destination.locality}</p>
               )}

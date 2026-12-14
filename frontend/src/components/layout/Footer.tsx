@@ -10,8 +10,8 @@ export function Footer() {
   const configuredSocials = SOCIAL_LINKS_CONFIG.filter((item) => item.configured && item.href);
 
   return (
-    <footer className="border-t border-border bg-deep-green text-white">
-      <Container className="py-12 sm:py-14">
+    <footer className="border-t border-[#E2E8F0] bg-[#064E3B] text-white">
+      <Container className="pt-10 pb-24 sm:pt-12 lg:pb-12">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand Summary */}
           <div className="space-y-4 lg:col-span-4">

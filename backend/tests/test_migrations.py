@@ -27,12 +27,21 @@ REQUIRED_TABLES = [
     "business_documents",
     "business_images",
     "business_verifications",
+    "business_reference_counters",
+    "business_category_details",
+    "business_applications",
+    "business_application_versions",
+    "business_admin_notes",
+    "category_document_requirements",
     "media_assets",
     "services",
     "service_images",
     "service_pricing",
+    "service_seasonal_pricing",
     "service_availability",
+    "service_availability_schedules",
     "service_amenities",
+    "service_moderation_logs",
     "accommodation_details",
     "tourist_guide_details",
     "cultural_activity_details",
@@ -58,6 +67,15 @@ REQUIRED_TABLES = [
     "audit_logs",
     "email_events",
     "email_delivery_logs",
+    "booking_reference_counters",
+    "settlement_reference_counters",
+    "payment_attempts",
+    "payment_events",
+    "commission_settings",
+    "commission_records",
+    "simulated_settlements",
+    "financial_ledger",
+    "financial_audit_logs",
 ]
 
 
@@ -181,5 +199,17 @@ def test_phase3_performance_indexes_migration_uses_safe_partial_indexes() -> Non
     assert "idx_businesses_public_approved" in m11
     assert "idx_services_public_active_category" in m11
     assert "DISABLE ROW LEVEL SECURITY" not in m11
+
+
+def test_phase4_business_verification_migration_preserves_security() -> None:
+    m13 = (
+        MIGRATIONS_DIR / "202612120013_phase4_business_registration_and_verification.sql"
+    ).read_text(encoding="utf-8")
+    assert "next_business_registration_ref" in m13
+    assert "protect_business_sensitive_fields" in m13
+    assert "REVOKE INSERT, UPDATE, DELETE ON public.businesses FROM anon, authenticated;" in m13
+    assert "REVOKE ALL ON public.business_admin_notes FROM anon, authenticated;" in m13
+    assert "category_document_requirements" in m13
+    assert "DISABLE ROW LEVEL SECURITY" not in m13
 
 

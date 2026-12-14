@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import logging
+import time
 from typing import Any
 
 from fastapi import status
@@ -55,7 +56,7 @@ class SupabaseJWTVerifier:
                 jwks_url,
                 cache_keys=True,
                 lifespan=3600,
-                timeout=8,
+                timeout=10,
             )
         return self._shared_jwk_clients[jwks_url]
 
@@ -64,12 +65,24 @@ class SupabaseJWTVerifier:
         try:
             signing_key = self._get_jwk_client().get_signing_key_from_jwt(token)
         except PyJWKClientConnectionError as exc:
-            logger.warning("Failed to reach Supabase JWKS endpoint.")
-            raise AppException(
-                message="Temporary authentication provider connection failure. Please retry.",
-                code="AUTH_PROVIDER_UNAVAILABLE",
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            ) from exc
+            time.sleep(0.2)
+            try:
+                signing_key = self._get_jwk_client(force_refresh=True).get_signing_key_from_jwt(
+                    token
+                )
+            except PyJWKClientConnectionError as retry_exc:
+                logger.warning("Failed to reach Supabase JWKS endpoint after retry.")
+                raise AppException(
+                    message="Temporary authentication provider connection failure. Please retry.",
+                    code="AUTH_PROVIDER_UNAVAILABLE",
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                ) from retry_exc
+            except PyJWKClientError as retry_err:
+                raise AppException(
+                    message="Invalid or untrusted authentication token.",
+                    code="INVALID_TOKEN",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                ) from retry_err
         except PyJWKClientError:
             # Handle key rotation: refresh JWKS cache once before rejecting
             try:

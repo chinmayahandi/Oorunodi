@@ -100,6 +100,7 @@ class InMemoryStorageRepo:
         self.fail_insert = fail_insert
         self.assets: dict[str, dict[str, Any]] = {}
         self.documents: list[dict[str, Any]] = []
+        self.service_images: list[dict[str, Any]] = []
 
     def insert_media_asset(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.fail_insert:
@@ -111,6 +112,10 @@ class InMemoryStorageRepo:
     def insert_business_document(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.documents.append(payload)
         return {"id": f"doc-{len(self.documents)}", **payload}
+
+    def sync_service_image(self, **kwargs: Any) -> dict[str, Any]:
+        self.service_images.append(kwargs)
+        return {"id": f"svc-img-{len(self.service_images)}", **kwargs}
 
     def get_media_asset_by_id(self, asset_id: str) -> dict[str, Any] | None:
         return self.assets.get(asset_id)
@@ -278,6 +283,20 @@ def test_private_document_upload_access_and_reconciliation(storage_test_env) -> 
     assert admin_url_res.status_code == 200
     assert "expires_at=" in admin_url_res.json()["data"]["access_url"]
     assert any(ev["event_type"] == "private_document_url_issued" for ev in audit_repo.events)
+
+    # 3b. Service cover upload maps DB asset_scope to service_image and records cover folder
+    svc_cover_res = client.post(
+        "/api/v1/storage/upload",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        data={"scope": "service_cover", "business_id": "biz-1", "service_id": "svc-1"},
+        files={"file": ("villa.jpg", VALID_JPEG_BYTES, "image/jpeg")},
+    )
+    assert svc_cover_res.status_code == 200
+    svc_asset = svc_cover_res.json()["data"]
+    assert svc_asset["asset_scope"] == "service_image"
+    assert svc_asset["folder_path"].endswith("/businesses/biz-1/services/svc-1/cover")
+    assert len(storage_repo.service_images) == 1
+    assert storage_repo.service_images[0]["image_role"] == "cover"
 
     # 4. Simulate DB insert failure -> unlinked Cloudinary upload is reconciled (destroyed)
     storage_repo.fail_insert = True

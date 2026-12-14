@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 export interface SectionHeadingProps {
@@ -25,12 +24,18 @@ export function SectionHeading({
         className
       )}
     >
-      {eyebrow && <Badge variant="forest">{eyebrow}</Badge>}
-      <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+      {eyebrow && (
+        <span className="w-fit text-xs font-semibold tracking-wider text-[#126B45] uppercase">
+          {eyebrow}
+        </span>
+      )}
+      <h2 className="text-xl font-bold tracking-tight text-[#172B24] sm:text-[28px]">
         {title}
       </h2>
       {description && (
-        <p className="text-sm leading-relaxed text-secondary-ink sm:text-base">{description}</p>
+        <p className="hidden text-sm leading-relaxed text-[#64748B] sm:block sm:text-base">
+          {description}
+        </p>
       )}
     </div>
   );

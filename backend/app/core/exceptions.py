@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from postgrest.exceptions import APIError as PostgrestAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import Settings
@@ -124,6 +125,52 @@ def register_exception_handlers(app: FastAPI, settings: Settings) -> None:
             status_code=exc.status_code,
             code=error_code,
             message=message,
+        )
+
+    @app.exception_handler(PostgrestAPIError)
+    async def handle_postgrest_error(
+        request: Request, exc: PostgrestAPIError
+    ) -> JSONResponse:
+        raw = exc.json() if callable(getattr(exc, "json", None)) else {}
+        if not isinstance(raw, dict):
+            raw = {}
+        pg_code = str(getattr(exc, "code", None) or raw.get("code") or "")
+        pg_msg = str(getattr(exc, "message", None) or raw.get("message") or str(exc))
+        logger.error(
+            "Database PostgREST error (%s) on %s %s: %s",
+            pg_code or "unknown",
+            request.method,
+            request.url.path,
+            pg_msg,
+        )
+        if pg_code in {"PGRST202", "PGRST204", "PGRST205", "42P01", "42703"}:
+            return _build_error_response(
+                request=request,
+                settings=settings,
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                code="DATABASE_MIGRATION_PENDING",
+                message=(
+                    "Database schema update is pending in Supabase. Apply migration "
+                    "202612120013_phase4_business_registration_and_verification.sql in the "
+                    "Supabase SQL Editor and try again."
+                ),
+                details={"pg_code": pg_code} if not settings.is_production else None,
+            )
+        if pg_code == "23505":
+            return _build_error_response(
+                request=request,
+                settings=settings,
+                status_code=status.HTTP_409_CONFLICT,
+                code="DUPLICATE_RESOURCE",
+                message="A conflicting record already exists.",
+            )
+        return _build_error_response(
+            request=request,
+            settings=settings,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="DATABASE_UNAVAILABLE",
+            message="Unable to complete the database operation right now. Please try again shortly.",
+            details={"pg_code": pg_code} if not settings.is_production and pg_code else None,
         )
 
     @app.exception_handler(Exception)

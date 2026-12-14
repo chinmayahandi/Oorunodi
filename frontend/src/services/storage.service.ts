@@ -9,13 +9,27 @@ export type UploadAssetScope =
   | "business_gallery"
   | "business_document"
   | "service_image"
+  | "service_cover"
+  | "service_gallery"
   | "destination_image";
 
 export interface UploadAssetOptions {
   scope: UploadAssetScope;
   file: File;
   businessId?: string;
-  documentType?: "registration" | "identity" | "licence" | "tax_registration" | "other";
+  serviceId?: string;
+  destinationId?: string;
+  documentType?:
+    | "registration"
+    | "identity"
+    | "licence"
+    | "tax_registration"
+    | "permit"
+    | "safety_certificate"
+    | "other";
+  categoryId?: string;
+  documentLabel?: string;
+  altText?: string;
   onProgress?: (percent: number) => void;
 }
 
@@ -30,7 +44,12 @@ export function uploadMediaAsset(
   formData.append("file", options.file);
   formData.append("scope", options.scope);
   if (options.businessId) formData.append("business_id", options.businessId);
+  if (options.serviceId) formData.append("service_id", options.serviceId);
+  if (options.destinationId) formData.append("destination_id", options.destinationId);
   if (options.documentType) formData.append("document_type", options.documentType);
+  if (options.categoryId) formData.append("category_id", options.categoryId);
+  if (options.documentLabel) formData.append("document_label", options.documentLabel);
+  if (options.altText) formData.append("alt_text", options.altText);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

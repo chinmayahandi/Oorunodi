@@ -27,10 +27,20 @@ AssetScope = Literal[
     "business_gallery",
     "business_document",
     "service_image",
+    "service_cover",
+    "service_gallery",
     "destination_image",
 ]
 
-DocumentType = Literal["registration", "identity", "licence", "tax_registration", "other"]
+DocumentType = Literal[
+    "registration",
+    "identity",
+    "licence",
+    "tax_registration",
+    "permit",
+    "safety_certificate",
+    "other",
+]
 
 _IMAGE_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 _DOCUMENT_MIME_TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -225,21 +235,34 @@ def build_cloudinary_folder(
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         if scope == "business_profile":
-            return f"{root}/businesses/{business_id}/profile"
-        if scope in ("business_cover", "business_gallery"):
+            return f"{root}/businesses/{business_id}/profile/logo"
+        if scope == "business_cover":
+            return f"{root}/businesses/{business_id}/profile/cover"
+        if scope == "business_gallery":
             return f"{root}/businesses/{business_id}/gallery"
-        doc_sub = "licences" if document_type in ("licence", "tax_registration") else document_type
-        if doc_sub not in ("registration", "identity", "licences"):
-            doc_sub = "registration"
+        doc_sub_map = {
+            "registration": "registration",
+            "identity": "identity",
+            "licence": "licences",
+            "tax_registration": "tax_registration",
+            "permit": "permits",
+            "safety_certificate": "safety",
+            "other": "other",
+        }
+        doc_sub = doc_sub_map.get(document_type, "other")
         return f"{root}/businesses/{business_id}/documents/{doc_sub}"
 
-    if scope == "service_image":
+    if scope in ("service_image", "service_cover", "service_gallery"):
         if not business_id or not service_id:
             raise AppException(
                 message="business_id and service_id are required for service images.",
                 code="MISSING_SERVICE_CONTEXT",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        if scope == "service_cover":
+            return f"{root}/businesses/{business_id}/services/{service_id}/cover"
+        if scope == "service_gallery":
+            return f"{root}/businesses/{business_id}/services/{service_id}/gallery"
         return f"{root}/businesses/{business_id}/services/{service_id}/images"
 
     if not district_id or not destination_id:

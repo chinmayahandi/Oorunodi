@@ -1,17 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  ArrowRight,
-  BadgeCheck,
-  Compass,
-  Landmark,
-  MapPin,
-  ShieldCheck,
-  Sparkles,
-  Store,
-  Users,
-} from "lucide-react";
+import { ArrowRight, BadgeCheck, Compass, Landmark, MapPin, Trees } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -21,24 +11,20 @@ import { HomeHeroSection } from "@/components/public/HomeHeroSection";
 import {
   PublicBusinessCard,
   PublicCategoryCard,
-  PublicCultureCard,
   PublicDestinationCard,
-  PublicDistrictCard,
-  PublicEventCard,
+  PublicServiceCard,
 } from "@/components/public/TourismCards";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { env } from "@/config/env";
 import { BRANDING } from "@/constants/branding";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
-import { getPublicDistricts, getPublicHome } from "@/services/public.service";
+import { getPublicDistricts, getPublicHome, getPublicServices } from "@/services/public.service";
 import type { PublicCategoryItem } from "@/types/public";
 
 export const metadata: Metadata = {
-  title: `${BRANDING.name} — Discover Authentic Local Karnataka`,
+  title: `${BRANDING.name} — Discover Karnataka, Experience Local`,
   description:
-    "Explore Karnataka districts, heritage destinations including Mysuru, Hampi, and Kodagu, eight local tourism experiences, verified businesses, culture, and festivals.",
+    "Explore Karnataka districts, popular tourist destinations, eight local tourism experiences, and verified local businesses across Karnataka.",
   alternates: {
     canonical: "/",
   },
@@ -46,52 +32,16 @@ export const metadata: Metadata = {
 
 export const revalidate = 600;
 
-const BENEFITS_OF_OORUNODI = [
-  {
-    icon: MapPin,
-    title: "Curated District & Destination Guides",
-    description:
-      "Navigate Karnataka accurately by official districts, taluks, and verified regional landmarks.",
-  },
-  {
-    icon: Store,
-    title: "Support Local Tourism Hosts",
-    description:
-      "Connect directly with homestay owners, local storytellers, folk artists, and village artisans.",
-  },
-  {
-    icon: Landmark,
-    title: "Celebrate Living Culture",
-    description:
-      "Discover Mysuru Dasara, Yakshagana, Dollu Kunitha, Hampi monuments, Channapatna crafts, and regional food.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Verified Partners Only",
-    description:
-      "Every listed business completes verification checks before appearing in public search or directories.",
-  },
-  {
-    icon: Compass,
-    title: "Tailored Experience Filters",
-    description:
-      "Compare stays, guided walks, food experiences, treks, transport, handicrafts, and rural visits effortlessly.",
-  },
-  {
-    icon: Users,
-    title: "Built for Authentic Travel",
-    description:
-      "Transparent seasonal timings, honest event calendars, and direct local discovery across Karnataka.",
-  },
-] as const;
-
 async function HeroWithDistricts() {
   const allDistrictsPage = await getPublicDistricts({ page: 1, page_size: 35, sort: "alpha_asc" });
   return <HomeHeroSection districts={allDistrictsPage?.items ?? []} />;
 }
 
-async function HomeSecondarySections() {
-  const homeData = await getPublicHome();
+async function HomeDiscoverySections() {
+  const [homeData, featuredServicesData] = await Promise.all([
+    getPublicHome(),
+    getPublicServices({ page: 1, page_size: 6 }),
+  ]);
 
   const categories: PublicCategoryItem[] =
     homeData?.categories && homeData.categories.length > 0
@@ -107,204 +57,203 @@ async function HomeSecondarySections() {
           published_service_count: 0,
         }));
 
-  const featuredDistricts = homeData?.featured_districts ?? [];
   const featuredDestinations = homeData?.featured_destinations ?? [];
+  const featuredServices = featuredServicesData?.items ?? [];
   const featuredBusinesses = homeData?.featured_businesses ?? [];
-  const featuredCulture = homeData?.featured_culture ?? [];
-  const featuredEvents = homeData?.featured_events ?? [];
+
+  const themeGroups = [
+    {
+      label: "Heritage & Monuments",
+      href: "/destinations?tourism_type=heritage",
+      icon: Landmark,
+    },
+    {
+      label: "Nature & Western Ghats",
+      href: "/destinations?tourism_type=nature",
+      icon: Trees,
+    },
+    {
+      label: "Coastal & Rural Trails",
+      href: "/destinations?tourism_type=coastal",
+      icon: Compass,
+    },
+    {
+      label: "Culture & Festivals",
+      href: "/culture",
+      icon: MapPin,
+    },
+  ];
 
   return (
     <>
-      {/* Section 3: Explore Local Experiences */}
+      {/* 2. All Eight Tourism Categories (Compact horizontal swipe on mobile, 4-col grid on desktop) */}
       <section aria-labelledby="home-categories-heading">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <Container className="space-y-4 sm:space-y-6">
+          <div className="flex items-end justify-between gap-3">
             <SectionHeading
-              eyebrow="Local Experiences"
-              title="Explore Local Experiences"
-              description="Browse eight local tourism categories across Karnataka, from homestays and heritage guides to traditional cuisine and crafts."
+              eyebrow="Experiences"
+              title="Browse by Category"
+              description="Verified stays, local guides, cultural arts, food, adventure, transport, crafts, and rural trails."
             />
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/categories">
-                All Experiences
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+            <Link
+              href="/categories"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
+            >
+              All 8
+              <ArrowRight className="size-3.5" />
+            </Link>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
             {categories.map((cat) => (
-              <PublicCategoryCard key={cat.slug} category={cat} />
+              <div key={cat.slug} className="w-[144px] shrink-0 snap-start sm:w-auto">
+                <PublicCategoryCard category={cat} />
+              </div>
             ))}
           </div>
         </Container>
       </section>
 
-      {/* Section 4: Popular Destinations */}
+      {/* 3. Popular Karnataka Destinations */}
       <section aria-labelledby="home-destinations-heading">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <Container className="space-y-4 sm:space-y-6">
+          <div className="flex items-end justify-between gap-3">
             <SectionHeading
-              eyebrow="Top Highlights"
-              title="Popular Destinations"
-              description="Discover Mysuru, Hampi (Vijayanagara), Kodagu, and iconic heritage and nature sites across Karnataka."
+              eyebrow="Destinations"
+              title="Popular Places in Karnataka"
+              description="Iconic heritage monuments, misty hill stations, and coastal getaways."
             />
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <Link href="/map">Interactive Map</Link>
-              </Button>
-              <Button variant="secondary" size="sm" asChild>
-                <Link href="/destinations">
-                  All Destinations
-                  <ArrowRight className="size-3.5" />
-                </Link>
-              </Button>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link
+                href="/map"
+                className="hidden text-xs font-semibold text-[#64748B] hover:text-[#126B45] sm:inline-block sm:text-sm"
+              >
+                Map
+              </Link>
+              <Link
+                href="/destinations"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
+              >
+                View All
+                <ArrowRight className="size-3.5" />
+              </Link>
             </div>
           </div>
 
           {featuredDestinations.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
               {featuredDestinations.map((dest) => (
-                <PublicDestinationCard key={dest.id} destination={dest} />
+                <div key={dest.id} className="w-[272px] shrink-0 snap-start sm:w-auto">
+                  <PublicDestinationCard destination={dest} />
+                </div>
               ))}
             </div>
           ) : (
             <EmptyState
               title="Destinations are currently unavailable"
-              description="Check back shortly or browse our Karnataka districts directory."
+              description="Browse Karnataka districts while destination listings load."
             />
           )}
         </Container>
       </section>
 
-      {/* Section 5: Explore Karnataka by District */}
-      <section aria-labelledby="home-districts-heading">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* 4. Eligible Published Services (Instant Booking Ready) */}
+      <section
+        aria-labelledby="home-services-heading"
+        className="border-y border-[#E2E8F0] bg-white py-8 sm:py-12"
+      >
+        <Container className="space-y-4 sm:space-y-6">
+          <div className="flex items-end justify-between gap-3">
             <SectionHeading
-              eyebrow="31 Karnataka Districts"
-              title="Explore Karnataka by District"
-              description="Browse featured regions including Mysuru, Vijayanagara (home to Hampi), and Kodagu alongside every district across Karnataka."
+              eyebrow="Instant Booking"
+              title="Verified Experiences & Stays"
+              description="Real INR pricing and live availability from administrator-verified local partners."
             />
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/districts">
-                View All 31 Districts
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+            <Link
+              href="/search?entity_type=service"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
+            >
+              Browse All
+              <ArrowRight className="size-3.5" />
+            </Link>
           </div>
 
-          {featuredDistricts.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredDistricts.map((district) => (
-                <PublicDistrictCard key={district.id} district={district} />
+          {featuredServices.length > 0 ? (
+            <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
+              {featuredServices.map((svc) => (
+                <div key={svc.id} className="w-[280px] shrink-0 snap-start sm:w-auto">
+                  <PublicServiceCard service={svc} />
+                </div>
               ))}
             </div>
           ) : (
             <EmptyState
-              title="District directory is temporarily unavailable"
-              description="Browse destinations or search directly while district listings refresh."
+              title="No published services available yet"
+              description="Verified local services appear here once partners publish listings."
             />
           )}
-        </Container>
-      </section>
 
-      {/* Section 6: Culture & Heritage */}
-      <section aria-labelledby="home-culture-heading" className="border-y border-border/70 bg-white/70 py-14">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <SectionHeading
-              eyebrow="Living Traditions"
-              title="Culture and Heritage"
-              description="From Mysuru Dasara, Yakshagana, Dollu Kunitha, and Kambala to Hampi monuments, Channapatna toys, silk weaving, and regional cuisine."
-            />
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/culture">
-                Explore Culture &amp; Heritage
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+          {/* Compact Regional Themes Strip */}
+          <div className="grid grid-cols-2 gap-2.5 pt-2 lg:grid-cols-4">
+            {themeGroups.map((group) => {
+              const Icon = group.icon;
+              return (
+                <Link
+                  key={group.label}
+                  href={group.href}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] px-3 py-2.5 transition-colors hover:border-[#126B45]/40 hover:bg-[#126B45]/5"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#126B45]/10 text-[#126B45]">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="truncate text-xs font-semibold text-[#172B24] sm:text-sm">
+                      {group.label}
+                    </span>
+                  </span>
+                  <ArrowRight className="hidden size-3.5 shrink-0 text-[#64748B] sm:block" />
+                </Link>
+              );
+            })}
           </div>
-
-          {featuredCulture.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredCulture.map((item) => (
-                <PublicCultureCard key={item.id} item={item} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="No cultural highlights available right now"
-              description="Visit the Culture & Heritage directory to explore regional traditions."
-            />
-          )}
         </Container>
       </section>
 
-      {/* Section 7: Verified Local Businesses */}
+      {/* 5. Verified Local Businesses */}
       <section aria-labelledby="home-businesses-heading">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <Container className="space-y-4 sm:space-y-6">
+          <div className="flex items-end justify-between gap-3">
             <SectionHeading
-              eyebrow="Trusted Local Partners"
+              eyebrow="Local Partners"
               title="Verified Local Businesses"
-              description="Only verified and approved local tourism businesses appear on OoruNodi."
+              description="Administrator-approved hospitality, guide, food, and heritage businesses."
             />
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/businesses">
-                Business Directory
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+            <Link
+              href="/businesses"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
+            >
+              Directory
+              <ArrowRight className="size-3.5" />
+            </Link>
           </div>
 
           {featuredBusinesses.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
               {featuredBusinesses.map((biz) => (
-                <PublicBusinessCard key={biz.id} business={biz} />
+                <div key={biz.id} className="w-[272px] shrink-0 snap-start sm:w-auto">
+                  <PublicBusinessCard business={biz} />
+                </div>
               ))}
             </div>
           ) : (
             <EmptyState
               title="No verified businesses published yet"
-              description="OoruNodi only lists verified local tourism partners. Own a stay, guide service, restaurant, or craft workshop in Karnataka?"
+              description="Administrator-approved local tourism businesses appear here."
               action={
                 <Button variant="primary" size="sm" asChild>
-                  <Link href="/register/business">List Your Business</Link>
+                  <Link href="/register/business">Register Business</Link>
                 </Button>
               }
-            />
-          )}
-        </Container>
-      </section>
-
-      {/* Section 8: Festivals & Events */}
-      <section aria-labelledby="home-events-heading">
-        <Container className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <SectionHeading
-              eyebrow="Festivals & Utsavas"
-              title="Festivals and Events"
-              description="Seasonal festivals and cultural gatherings across Karnataka. Dates awaiting official confirmation are marked Dates TBA."
-            />
-            <Button variant="secondary" size="sm" asChild>
-              <Link href="/events">
-                All Events
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-          </div>
-
-          {featuredEvents.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredEvents.map((ev) => (
-                <PublicEventCard key={ev.id} event={ev} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="No upcoming events currently listed"
-              description="Check back soon for Karnataka festival and cultural event updates."
             />
           )}
         </Container>
@@ -327,18 +276,18 @@ export default function HomePage() {
   };
 
   return (
-    <div className="space-y-16 pb-20 sm:space-y-20">
+    <div className="space-y-8 pb-12 sm:space-y-12 sm:pb-16">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* Sections 1 & 2: Hero + Search stream immediately */}
+      {/* 1. Hero + Search */}
       <Suspense fallback={<HomeHeroSection districts={[]} />}>
         <HeroWithDistricts />
       </Suspense>
 
-      {/* Secondary Sections stream in parallel without blocking initial hero paint */}
+      {/* 2–5. Categories, Destinations, Services, Verified Businesses */}
       <Suspense
         fallback={
           <Container className="space-y-6">
@@ -346,80 +295,35 @@ export default function HomePage() {
           </Container>
         }
       >
-        <HomeSecondarySections />
+        <HomeDiscoverySections />
       </Suspense>
 
-      {/* Section 9: Benefits of OoruNodi */}
-      <section aria-labelledby="home-why-heading">
-        <Container className="space-y-8">
-          <SectionHeading
-            eyebrow="Benefits of OoruNodi"
-            title="Built for Authentic Local Discovery"
-            description="Connecting curious travelers with verified local hospitality, guides, and regional culture across Karnataka."
-          />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {BENEFITS_OF_OORUNODI.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Card key={item.title}>
-                  <CardContent className="space-y-2.5 p-5">
-                    <div className="flex size-10 items-center justify-center rounded-xl bg-forest/10 text-forest">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-base font-bold text-ink">{item.title}</h3>
-                    <p className="text-sm leading-relaxed text-secondary-ink">
-                      {item.description}
-                    </p>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        </Container>
-      </section>
-
-      {/* Section 10: List Your Business */}
+      {/* 6. Compact Business Partner Strip */}
       <section aria-labelledby="home-business-cta">
         <Container>
-          <div className="overflow-hidden rounded-3xl border border-forest/20 bg-deep-green p-8 text-white sm:p-10">
-            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-              <div className="space-y-4 lg:col-span-8">
-                <Badge variant="gold">
-                  <Sparkles className="size-3" />
-                  For Local Tourism Entrepreneurs
-                </Badge>
-                <h2 id="home-business-cta" className="font-display text-2xl font-bold sm:text-3xl">
-                  List Your Business on OoruNodi
-                </h2>
-                <p className="max-w-2xl text-sm leading-relaxed text-white/85 sm:text-base">
-                  Whether you host a homestay, lead heritage walks, organize cultural performances,
-                  serve traditional food, run adventure trips, offer rentals, craft handicrafts, or
-                  welcome guests to your farm—join OoruNodi across Karnataka.
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {SERVICE_CATEGORIES.map((cat) => (
-                    <span
-                      key={cat.slug}
-                      className="rounded-full bg-white/12 px-3 py-1 text-xs font-medium text-white"
-                    >
-                      {cat.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 lg:col-span-4 lg:items-end">
-                <Button variant="gold" size="lg" asChild className="w-full lg:w-auto">
-                  <Link href="/register/business">
-                    <BadgeCheck className="size-4" />
-                    List Your Business
-                  </Link>
-                </Button>
-                <Button variant="secondary" size="md" asChild className="w-full lg:w-auto">
-                  <Link href="/faq">Read Verification FAQ</Link>
-                </Button>
-              </div>
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#126B45]/20 bg-[#064E3B] p-5 text-white sm:flex-row sm:items-center sm:gap-6 sm:p-7">
+            <div className="max-w-2xl space-y-1.5">
+              <span className="inline-block text-[11px] font-semibold tracking-wider text-[#F5B700] uppercase">
+                Partner with OoruNodi
+              </span>
+              <h2 id="home-business-cta" className="text-lg font-bold sm:text-2xl">
+                List your local Karnataka tourism business
+              </h2>
+              <p className="hidden text-sm leading-relaxed text-white/85 sm:block">
+                Register homestays, tourist guides, cultural performances, local cuisine, or rural
+                experiences for verified discovery.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button variant="gold" size="sm" asChild>
+                <Link href="/register/business">
+                  <BadgeCheck className="size-4" />
+                  Register Business
+                </Link>
+              </Button>
+              <Button variant="secondary" size="sm" asChild>
+                <Link href="/login?portal=business">Business Portal</Link>
+              </Button>
             </div>
           </div>
         </Container>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BadgeCheck, Mail, MapPin, Phone, Star } from "lucide-react";
+import { BadgeCheck, ExternalLink, Mail, MapPin, Phone, Star } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -116,6 +116,17 @@ export default async function BusinessDetailPage({
                     {business.contact_phone}
                   </span>
                 )}
+                {business.website_url && (
+                  <a
+                    href={business.website_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-forest hover:underline"
+                  >
+                    <ExternalLink className="size-4" />
+                    Official Website
+                  </a>
+                )}
               </div>
             </div>
 
@@ -139,6 +150,57 @@ export default async function BusinessDetailPage({
             </div>
           </div>
         </div>
+
+        {business.approved_category_details && business.approved_category_details.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="font-display text-2xl font-bold text-ink">Verified Category Highlights</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {business.approved_category_details.map((item) => (
+                <Card key={item.category_slug}>
+                  <CardContent className="space-y-2 p-5">
+                    <h3 className="text-sm font-bold text-ink capitalize">
+                      {item.category_slug.replace(/-/g, " ")}
+                    </h3>
+                    <dl className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+                      {Object.entries(item.details).map(([k, v]) => (
+                        <div key={k}>
+                          <dt className="font-semibold text-secondary-ink capitalize">
+                            {k.replace(/_/g, " ")}
+                          </dt>
+                          <dd className="text-ink">
+                            {Array.isArray(v) ? v.join(", ") : String(v)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {business.gallery_images && business.gallery_images.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="font-display text-2xl font-bold text-ink">Photo Gallery</h2>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {business.gallery_images.map((img) => (
+                <div
+                  key={img.id}
+                  className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-secondary"
+                >
+                  <Image
+                    src={img.secure_url}
+                    alt={img.alt_text ?? business.business_name}
+                    fill
+                    sizes="(max-width: 640px) 50vw, 25vw"
+                    className="object-cover"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="space-y-5">
           <h2 className="font-display text-2xl font-bold text-ink">Published Services</h2>

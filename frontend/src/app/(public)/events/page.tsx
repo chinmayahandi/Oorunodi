@@ -39,7 +39,7 @@ export default async function EventsDirectoryPage({
       page,
       page_size: 12,
     }),
-    getPublicDistricts({ page_size: 40, sort: "name" }),
+    getPublicDistricts({ page_size: 40, sort: "alpha_asc" }),
   ]);
 
   const items = eventsData?.items ?? [];

@@ -63,20 +63,25 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Compress JSON payloads and apply CORS, security headers & timing logs
+    # Compress JSON payloads, log requests, attach security headers, and apply CORS outermost
+    # so even middleware/unhandled error responses include Access-Control-Allow-Origin.
     application.add_middleware(GZipMiddleware, minimum_size=500)
+    application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(RequestLoggingMiddleware)
+    cors_regex = (
+        r"^https://oorunodi(?:-[a-z0-9-]+)?\.vercel\.app$"
+        if app_settings.is_production
+        else None
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,
+        allow_origin_regex=cors_regex,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Accept"],
         expose_headers=["X-Request-ID"],
     )
-
-    # HTTP security headers & structured request/response logging
-    application.add_middleware(SecurityHeadersMiddleware)
-    application.add_middleware(RequestLoggingMiddleware)
 
     # Global exception handlers
     register_exception_handlers(application, app_settings)

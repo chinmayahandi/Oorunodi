@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  /* Core Karnataka Tourism Design Palette */
+  /* Modern OoruNodi Tourism Marketplace Palette */
   --ooru-forest: #126b45;
   --ooru-deep-green: #064e3b;
   --ooru-gold: #f5b700;
   --ooru-sunset: #f97316;
   --ooru-coastal: #0284c7;
   --ooru-cultural: #c62828;
-  --ooru-cream: #fff9ef;
+  --ooru-cream: #f8faf9;
   --ooru-surface: #ffffff;
   --ooru-ink: #172b24;
   --ooru-secondary-ink: #64748b;
@@ -25,10 +25,10 @@
   --primary-hover: var(--ooru-deep-green);
   --primary-foreground: #ffffff;
 
-  --secondary: #eef5f0;
+  --secondary: #eef5f1;
   --secondary-foreground: var(--ooru-deep-green);
 
-  --muted: #f5efe3;
+  --muted: #f1f5f4;
   --muted-foreground: var(--ooru-secondary-ink);
 
   --accent: var(--ooru-gold);
@@ -41,8 +41,8 @@
   --warning: var(--ooru-sunset);
   --success: var(--ooru-forest);
 
-  --border: #e5decb;
-  --input: #d6ceb8;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
   --ring: var(--ooru-forest);
 
   --radius-sm: 0.5rem;
@@ -50,8 +50,8 @@
   --radius-lg: 1rem;
   --radius-xl: 1.25rem;
 
-  --shadow-subtle: 0 1px 2px rgba(23, 43, 36, 0.05), 0 4px 16px rgba(23, 43, 36, 0.04);
-  --shadow-card: 0 2px 6px rgba(23, 43, 36, 0.05), 0 12px 28px rgba(6, 78, 59, 0.07);
+  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-card: 0 4px 12px rgba(15, 23, 42, 0.05), 0 12px 28px rgba(6, 78, 59, 0.08);
 }
 
 @theme inline {
@@ -86,8 +86,8 @@
   --color-ink: var(--ooru-ink);
   --color-secondary-ink: var(--ooru-secondary-ink);
 
-  --font-sans: var(--font-plus-jakarta), var(--font-kannada), system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-fraunces), var(--font-kannada), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-kannada: var(--font-kannada), "Noto Sans Kannada", sans-serif;
 }
 

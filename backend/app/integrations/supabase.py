@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import logging
-from typing import Literal
+import time
+from typing import Callable, Literal, TypeVar
 
 from fastapi import status
 import httpx
@@ -14,6 +15,15 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import AppException
 
 logger = logging.getLogger("oorunodi.integrations.supabase")
+_T = TypeVar("_T")
+
+_TRANSIENT_HTTPX_ERRORS = (
+    httpx.ConnectTimeout,
+    httpx.ConnectError,
+    httpx.RemoteProtocolError,
+    httpx.ReadTimeout,
+    OSError,
+)
 
 
 @dataclass(frozen=True)
@@ -27,11 +37,17 @@ class IntegrationHealthResult:
 
 @lru_cache(maxsize=8)
 def _cached_client(url: str, key: str, timeout: float, _key_digest: str) -> Client:
-    """Reuse persistent Supabase httpx client pools across requests safely without HTTP/2 stream stalls."""
+    """Reuse persistent Supabase httpx client pools with HTTP/1.1 keepalive hygiene and connect retries."""
+    transport = httpx.HTTPTransport(retries=2)
     http_client = httpx.Client(
         http2=False,
-        timeout=httpx.Timeout(connect=5.0, read=timeout, write=timeout, pool=timeout),
-        limits=httpx.Limits(max_connections=30, max_keepalive_connections=15),
+        transport=transport,
+        timeout=httpx.Timeout(connect=10.0, read=timeout, write=timeout, pool=10.0),
+        limits=httpx.Limits(
+            max_connections=40,
+            max_keepalive_connections=15,
+            keepalive_expiry=15.0,
+        ),
     )
     options = ClientOptions(
         httpx_client=http_client,
@@ -42,8 +58,28 @@ def _cached_client(url: str, key: str, timeout: float, _key_digest: str) -> Clie
 
 
 def clear_supabase_client_cache() -> None:
-    """Clear pooled Supabase clients (intended for tests or config reloads)."""
+    """Clear pooled Supabase clients (intended for tests, stale sockets, or config reloads)."""
     _cached_client.cache_clear()
+
+
+def execute_supabase_retry(fn: Callable[[], _T], *, retries: int = 1) -> _T:
+    """Execute a read/idempotent Supabase call with bounded transient socket recovery."""
+    last_exc: BaseException | None = None
+    for attempt in range(retries + 1):
+        try:
+            return fn()
+        except _TRANSIENT_HTTPX_ERRORS as exc:
+            last_exc = exc
+            logger.warning(
+                "Transient Supabase transport failure on attempt %d (%s).",
+                attempt + 1,
+                type(exc).__name__,
+            )
+            clear_supabase_client_cache()
+            if attempt < retries:
+                time.sleep(0.15 * (attempt + 1))
+    assert last_exc is not None
+    raise last_exc
 
 
 def get_service_supabase_client(settings: Settings | None = None) -> Client:
@@ -72,7 +108,18 @@ def get_user_supabase_client(access_token: str, settings: Settings | None = None
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    http_client = httpx.Client(
+        http2=False,
+        transport=httpx.HTTPTransport(retries=2),
+        timeout=httpx.Timeout(
+            connect=10.0,
+            read=float(cfg.DB_TIMEOUT_SECONDS),
+            write=float(cfg.DB_TIMEOUT_SECONDS),
+            pool=10.0,
+        ),
+    )
     options = ClientOptions(
+        httpx_client=http_client,
         postgrest_client_timeout=cfg.DB_TIMEOUT_SECONDS,
         storage_client_timeout=cfg.DB_TIMEOUT_SECONDS,
         auto_refresh_token=False,

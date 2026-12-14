@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SectionHeading } from "@/components/common/SectionHeading";
+import { FilterDrawer } from "@/components/public/FilterDrawer";
 import { PaginationLinks, PublicDestinationCard } from "@/components/public/TourismCards";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
-import { Button } from "@/components/ui/button";
 import {
   getPublicDestinations,
   getPublicDistricts,
@@ -50,42 +49,44 @@ export default async function DestinationsDirectoryPage({
   const items = destData?.items ?? [];
   const meta = destData?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
 
+  const activeFilterCount = [q, district, talukId, tourismType].filter(Boolean).length;
+
   return (
-    <div className="py-10 sm:py-14">
-      <Container className="space-y-8">
-        <div className="space-y-4">
+    <div className="py-8 sm:py-12">
+      <Container className="space-y-6 sm:space-y-8">
+        <div className="space-y-3">
           <Breadcrumbs
             items={[
               { label: "Home", href: "/" },
-              { label: "Explore Karnataka", href: "/explore" },
-              { label: "Tourist Destinations" },
+              { label: "Explore", href: "/explore" },
+              { label: "Destinations" },
             ]}
           />
           <SectionHeading
-            eyebrow="Verified Places Across Karnataka"
+            eyebrow="Explore Karnataka"
             title="Tourist Destinations"
             description="Filter verified destinations by Karnataka district, taluk, and tourism experience type."
           />
         </div>
 
-        <form
-          method="GET"
+        <FilterDrawer
           action="/destinations"
-          className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-white p-4 sm:grid-cols-2 lg:grid-cols-5 ooru-card-shadow"
+          resetHref="/destinations"
+          activeFilterCount={activeFilterCount}
         >
           <input
             type="search"
             name="q"
             defaultValue={q}
-            placeholder="Search Hampi, Mysuru Palace..."
+            placeholder="Search Hampi, Mysuru Palace, Kodagu..."
             aria-label="Search destinations"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-4"
           />
           <select
             name="district"
             defaultValue={district}
             aria-label="Filter by district"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-2"
           >
             <option value="">All Districts</option>
             {(districtsData?.items ?? []).map((d) => (
@@ -98,7 +99,7 @@ export default async function DestinationsDirectoryPage({
             name="taluk_id"
             defaultValue={talukId}
             aria-label="Filter by taluk"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-2"
           >
             <option value="">All Taluks</option>
             {taluks.map((t) => (
@@ -111,7 +112,7 @@ export default async function DestinationsDirectoryPage({
             name="tourism_type"
             defaultValue={tourismType}
             aria-label="Filter by tourism type"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-2"
           >
             <option value="">All Tourism Types</option>
             <option value="heritage">Heritage</option>
@@ -122,17 +123,7 @@ export default async function DestinationsDirectoryPage({
             <option value="rural">Rural</option>
             <option value="cultural">Cultural</option>
           </select>
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="md" className="flex-1">
-              Filter
-            </Button>
-            {(q || district || talukId || tourismType) && (
-              <Button variant="ghost" size="md" asChild>
-                <Link href="/destinations">Reset</Link>
-              </Button>
-            )}
-          </div>
-        </form>
+        </FilterDrawer>
 
         {items.length > 0 ? (
           <>

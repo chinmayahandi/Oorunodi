@@ -130,5 +130,5 @@ def verify_captcha_if_enabled(
 
 auth_rate_limiter = SlidingWindowRateLimiter(max_requests=30, window_seconds=60, scope="auth")
 auth_email_rate_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=900, scope="auth_email")
-admin_rate_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=60, scope="admin")
+admin_rate_limiter = SlidingWindowRateLimiter(max_requests=60, window_seconds=60, scope="admin")
 upload_rate_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=60, scope="upload")

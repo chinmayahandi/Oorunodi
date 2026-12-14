@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SectionHeading } from "@/components/common/SectionHeading";
+import { FilterDrawer } from "@/components/public/FilterDrawer";
 import { PaginationLinks, PublicServiceCard } from "@/components/public/TourismCards";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
@@ -91,23 +92,24 @@ export default async function CategoryDetailPage({
   const items = filteredServices?.items ?? [];
   const meta = filteredServices?.pagination ?? { page: 1, page_size: 12, total: 0, total_pages: 0 };
 
+  const activeFilterCount = [q, district, maxPriceInr, difficulty, language, capacity].filter(Boolean).length;
+
   return (
-    <div className="py-10 sm:py-14">
-      <Container className="space-y-8">
-        <div className="space-y-4">
+    <div className="py-8 sm:py-12">
+      <Container className="space-y-6 sm:space-y-8">
+        <div className="space-y-3">
           <Breadcrumbs
             items={[
               { label: "Home", href: "/" },
-              { label: "Categories", href: "/categories" },
+              { label: "Services", href: "/categories" },
               { label: catInfo.name },
             ]}
           />
 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <SectionHeading
-              eyebrow={`${catInfo.published_service_count} Published Services`}
+              eyebrow={`${catInfo.published_service_count} Published Listings`}
               title={catInfo.name}
-              titleKn={catInfo.name_kn}
               description={catInfo.description}
             />
             <Button variant="secondary" size="sm" asChild>
@@ -127,10 +129,10 @@ export default async function CategoryDetailPage({
         </div>
 
         {/* Category-Aware Filters */}
-        <form
-          method="GET"
+        <FilterDrawer
           action={`/categories/${slug}`}
-          className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-white p-4 sm:grid-cols-2 lg:grid-cols-5 ooru-card-shadow"
+          resetHref={`/categories/${slug}`}
+          activeFilterCount={activeFilterCount}
         >
           <input
             type="search"
@@ -138,14 +140,14 @@ export default async function CategoryDetailPage({
             defaultValue={q}
             placeholder={`Search ${catInfo.name.toLowerCase()}...`}
             aria-label={`Search ${catInfo.name}`}
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className={`h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] ${expConfig?.extraFilterField ? "md:col-span-4" : "md:col-span-5"}`}
           />
 
           <select
             name="district"
             defaultValue={district}
             aria-label="Filter by district"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className={`h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] ${expConfig?.extraFilterField ? "md:col-span-2" : "md:col-span-3"}`}
           >
             <option value="">All Districts</option>
             {(districtsData?.items ?? []).map((d) => (
@@ -159,7 +161,7 @@ export default async function CategoryDetailPage({
             name="max_price"
             defaultValue={maxPriceInr}
             aria-label="Maximum published price"
-            className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-2"
           >
             <option value="">Any Price</option>
             <option value="1500">Up to ₹1,500</option>
@@ -167,7 +169,7 @@ export default async function CategoryDetailPage({
             <option value="7500">Up to ₹7,500</option>
           </select>
 
-          {expConfig?.extraFilterField ? (
+          {expConfig?.extraFilterField && (
             <select
               name={expConfig.extraFilterField.param}
               defaultValue={
@@ -178,7 +180,7 @@ export default async function CategoryDetailPage({
                     : capacity
               }
               aria-label={expConfig.extraFilterField.label}
-              className="h-10 rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAF9] px-3 text-sm text-[#172B24] md:col-span-2"
             >
               <option value="">{expConfig.extraFilterField.label}: Any</option>
               {expConfig.extraFilterField.options.map((opt) => (
@@ -187,21 +189,8 @@ export default async function CategoryDetailPage({
                 </option>
               ))}
             </select>
-          ) : (
-            <div className="hidden lg:block" />
           )}
-
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="md" className="flex-1">
-              Apply Filters
-            </Button>
-            {(q || district || maxPriceInr || difficulty || language || capacity) && (
-              <Button variant="ghost" size="md" asChild>
-                <Link href={`/categories/${slug}`}>Reset</Link>
-              </Button>
-            )}
-          </div>
-        </form>
+        </FilterDrawer>
 
         {items.length > 0 ? (
           <>

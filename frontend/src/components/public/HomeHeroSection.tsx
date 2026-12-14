@@ -3,10 +3,9 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowRight, MapPin, Search } from "lucide-react";
+import { ArrowRight, Compass, MapPin, Search } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BRANDING } from "@/constants/branding";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
@@ -35,161 +34,139 @@ export function HomeHeroSection({
     router.push(qs ? `/search?${qs}` : "/explore");
   };
 
+  const heroSrc =
+    optimizeCloudinaryUrl(BRANDING.publicImages.heroWesternGhats, 1600) ??
+    BRANDING.publicImages.heroWesternGhats;
+
   return (
-    <section className="relative overflow-hidden border-b border-border/80 bg-gradient-to-b from-white to-cream pt-8 pb-12 sm:pt-12 sm:pb-16">
-      <Container>
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left Hero Content & Discovery Search */}
-          <div className="space-y-6 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="forest">Karnataka, India</Badge>
-              <Badge variant="gold">
-                <MapPin className="size-3" />
-                Featured: Mysuru · Hampi (Vijayanagara) · Kodagu
-              </Badge>
+    <section className="relative bg-[#F8FAF9]">
+      {/* Immersive Real Karnataka Backdrop (Compact height on desktop & mobile) */}
+      <div className="relative overflow-hidden bg-[#064E3B] text-white">
+        <Image
+          src={heroSrc}
+          alt="Western Ghats hills and heritage architecture in Karnataka"
+          fill
+          priority
+          fetchPriority="high"
+          sizes="100vw"
+          className="object-cover object-center opacity-55"
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-r from-[#064E3B]/90 via-[#064E3B]/75 to-[#172B24]/65"
+          aria-hidden="true"
+        />
+
+        <Container className="relative z-10 py-6 sm:py-12 lg:py-14">
+          <div className="max-w-3xl space-y-2.5 sm:space-y-4">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#F5B700] backdrop-blur-xs sm:px-3 sm:py-1 sm:text-xs">
+              <MapPin className="size-3.5" aria-hidden="true" />
+              <span>Karnataka, India · 31 Districts</span>
             </div>
 
-            <div className="space-y-3">
-              <p className="text-sm font-bold tracking-wide text-forest uppercase">
-                {BRANDING.tagline}
-              </p>
-              <h1 className="font-display text-3xl leading-[1.12] font-bold tracking-tight text-ink sm:text-5xl">
-                Discover Authentic Local Karnataka
-              </h1>
-              <p className="max-w-2xl text-base leading-relaxed text-secondary-ink sm:text-lg">
-                Explore verified local stays, heritage storytellers, traditional crafts, regional
-                cuisine, and cultural festivals across Karnataka&apos;s 31 districts.
-              </p>
+            <h1 className="text-[26px] leading-[1.15] font-bold tracking-tight text-white sm:text-[44px] lg:text-[52px]">
+              Discover Karnataka, Experience Local.
+            </h1>
+
+            <p className="hidden max-w-2xl text-sm leading-relaxed text-white/90 sm:block sm:text-base">
+              Explore heritage landmarks, misty Western Ghats getaways, coastal trails, and verified
+              local stays, guides, food, and crafts across Karnataka.
+            </p>
+          </div>
+        </Container>
+      </div>
+
+      {/* Elevated Travel Discovery Search Card */}
+      <Container className="relative z-20 -mt-4 sm:-mt-8">
+        <form
+          onSubmit={handleExploreSubmit}
+          className="rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-[0_8px_28px_rgba(15,23,42,0.08)] sm:p-5"
+        >
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-12 md:gap-3">
+            <div className="relative col-span-2 md:col-span-5">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748B]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Where in Karnataka? Hampi, Mysuru, Coorg..."
+                aria-label="Search Karnataka destinations or services"
+                className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] pr-3 pl-10 text-sm text-[#172B24] placeholder:text-[#64748B] focus:border-[#126B45] focus:bg-white focus:outline-none"
+              />
             </div>
 
-            {/* Hero Search & Filter Form */}
-            <form
-              onSubmit={handleExploreSubmit}
-              className="rounded-2xl border border-border bg-white p-3.5 sm:p-4 ooru-card-elevated"
+            <div className="col-span-1 md:col-span-3">
+              <select
+                value={selectedDistrict}
+                onChange={(e) => setSelectedDistrict(e.target.value)}
+                aria-label="Filter by Karnataka district"
+                className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] px-2.5 text-xs text-[#172B24] focus:border-[#126B45] focus:bg-white focus:outline-none sm:px-3 sm:text-sm"
+              >
+                <option value="">All Districts</option>
+                {districts.map((d) => (
+                  <option key={d.id} value={d.slug}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-span-1 md:col-span-2">
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                aria-label="Filter by service category"
+                className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] px-2.5 text-xs text-[#172B24] focus:border-[#126B45] focus:bg-white focus:outline-none sm:px-3 sm:text-sm"
+              >
+                <option value="">All Categories</option>
+                {SERVICE_CATEGORIES.map((cat) => (
+                  <option key={cat.slug} value={cat.slug}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-span-2 md:col-span-2">
+              <Button type="submit" variant="primary" size="lg" className="h-11 w-full">
+                <Compass className="size-4" />
+                Explore
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+              <span className="shrink-0 font-medium text-[#64748B]">Popular:</span>
+              {[
+                { label: "Mysuru", href: "/districts/mysuru" },
+                { label: "Hampi", href: "/destinations/hampi" },
+                { label: "Kodagu", href: "/districts/kodagu" },
+                { label: "Map", href: "/map" },
+              ].map((quick) => (
+                <button
+                  key={quick.href}
+                  type="button"
+                  onClick={() => router.push(quick.href)}
+                  className="shrink-0 cursor-pointer rounded-full bg-[#F8FAF9] px-2.5 py-1 font-medium whitespace-nowrap text-[#172B24] ring-1 ring-inset ring-[#E2E8F0] transition-colors hover:bg-[#126B45]/10 hover:text-[#126B45]"
+                >
+                  {quick.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => router.push("/explore")}
+              className="hidden shrink-0 cursor-pointer items-center gap-1 font-semibold text-[#126B45] hover:underline sm:inline-flex"
             >
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-                <div className="relative sm:col-span-5">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-secondary-ink"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search Hampi, Mysuru, coffee stays..."
-                    aria-label="Search Karnataka destinations or services"
-                    className="h-11 w-full rounded-xl border border-input bg-cream/40 pr-3 pl-9 text-sm text-ink placeholder:text-secondary-ink/75"
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <select
-                    value={selectedDistrict}
-                    onChange={(e) => setSelectedDistrict(e.target.value)}
-                    aria-label="Filter by Karnataka district"
-                    className="h-11 w-full rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
-                  >
-                    <option value="">All Districts</option>
-                    {districts.map((d) => (
-                      <option key={d.id} value={d.slug}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-4">
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    aria-label="Filter by service category"
-                    className="h-11 w-full rounded-xl border border-input bg-cream/40 px-3 text-sm text-ink"
-                  >
-                    <option value="">All 8 Categories</option>
-                    {SERVICE_CATEGORIES.map((cat) => (
-                      <option key={cat.slug} value={cat.slug}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  <span className="text-secondary-ink">Popular:</span>
-                  <button
-                    type="button"
-                    onClick={() => router.push("/districts/mysuru")}
-                    className="cursor-pointer font-semibold text-forest hover:underline"
-                  >
-                    Mysuru
-                  </button>
-                  <span className="text-secondary-ink">·</span>
-                  <button
-                    type="button"
-                    onClick={() => router.push("/destinations/hampi")}
-                    className="cursor-pointer font-semibold text-forest hover:underline"
-                  >
-                    Hampi
-                  </button>
-                  <span className="text-secondary-ink">·</span>
-                  <button
-                    type="button"
-                    onClick={() => router.push("/districts/kodagu")}
-                    className="cursor-pointer font-semibold text-forest hover:underline"
-                  >
-                    Kodagu
-                  </button>
-                </div>
-
-                <Button type="submit" variant="primary" size="md">
-                  Explore Karnataka
-                  <ArrowRight className="size-4" />
-                </Button>
-              </div>
-            </form>
+              Explore Karnataka
+              <ArrowRight className="size-3.5" />
+            </button>
           </div>
-
-          {/* Right Hero Visual Frame + Preserved Karnataka Map Emblem */}
-          <div className="lg:col-span-5">
-            <div className="relative overflow-hidden rounded-3xl border border-border bg-white p-3 ooru-card-elevated">
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-deep-green">
-                <Image
-                  src={
-                    optimizeCloudinaryUrl(BRANDING.publicImages.heroWesternGhats, 1200) ??
-                    BRANDING.publicImages.heroWesternGhats
-                  }
-                  alt="Lush Western Ghats hills and heritage temple silhouette in Karnataka at sunrise"
-                  fill
-                  priority
-                  fetchPriority="high"
-                  sizes="(max-width: 1024px) 100vw, 45vw"
-                  className="object-cover"
-                />
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-3 px-2 pb-1">
-                <div className="flex items-center gap-3">
-                  <div className="relative shrink-0 overflow-hidden rounded-xl border border-border bg-white p-1">
-                    <Image
-                      src={BRANDING.logo.primarySrc}
-                      alt={BRANDING.logo.alt}
-                      width={34}
-                      height={40}
-                      className="h-auto w-auto object-contain"
-                    />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-ink">{BRANDING.name}</p>
-                    <p className="text-xs text-secondary-ink">{BRANDING.fullTitle}</p>
-                  </div>
-                </div>
-                <Badge variant="gold">31 Districts</Badge>
-              </div>
-            </div>
-          </div>
-        </div>
+        </form>
       </Container>
     </section>
   );

@@ -14,15 +14,15 @@ export default function RegisterChoicePage() {
       subtitle="Select the account type that matches how you use OoruNodi across Karnataka."
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-cream/60 p-5">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAF9] p-5">
           <div className="space-y-2.5">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-forest/10 text-forest">
+            <div className="flex size-11 items-center justify-center rounded-xl bg-[#126B45]/10 text-[#126B45]">
               <Compass className="size-5" />
             </div>
-            <h2 className="text-lg font-bold text-ink">Tourist Account</h2>
-            <p className="text-xs leading-relaxed text-secondary-ink">
-              Explore Karnataka heritage, save destinations, manage preferences, and prepare for
-              verified local bookings.
+            <h2 className="text-lg font-bold text-[#172B24]">Tourist Account</h2>
+            <p className="text-xs leading-relaxed text-[#64748B]">
+              Explore Karnataka heritage and destinations, manage your travel profile, and stay
+              updated with regional festivals and experiences.
             </p>
           </div>
           <Button variant="primary" size="md" className="mt-5 w-full" asChild>
@@ -33,13 +33,13 @@ export default function RegisterChoicePage() {
           </Button>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-cream/60 p-5">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAF9] p-5">
           <div className="space-y-2.5">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-sunset/15 text-sunset">
+            <div className="flex size-11 items-center justify-center rounded-xl bg-[#F5B700]/15 text-[#946C00]">
               <Store className="size-5" />
             </div>
-            <h2 className="text-lg font-bold text-ink">Business Owner Account</h2>
-            <p className="text-xs leading-relaxed text-secondary-ink">
+            <h2 className="text-lg font-bold text-[#172B24]">Business Owner Account</h2>
+            <p className="text-xs leading-relaxed text-[#64748B]">
               For Karnataka homestays, tourist guides, artisans, food hosts, and adventure or
               rural tourism partners.
             </p>

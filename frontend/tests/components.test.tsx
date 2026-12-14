@@ -2,6 +2,9 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import LoginPage from "@/app/(auth)/login/page";
+import { BusinessStatusBadge } from "@/components/business/BusinessStatusBadge";
+import { DynamicCategoryFields } from "@/components/business/DynamicCategoryFields";
 import { DestinationCard } from "@/components/common/DestinationCard";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -9,7 +12,9 @@ import { ServiceCategoryCard } from "@/components/common/ServiceCategoryCard";
 import { RoleRegistrationForm } from "@/components/auth/RoleRegistrationForm";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { Footer } from "@/components/layout/Footer";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { Navbar } from "@/components/layout/Navbar";
+import { FilterDrawer } from "@/components/public/FilterDrawer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -64,21 +69,21 @@ function renderWithProviders(ui: React.ReactElement) {
 }
 
 describe("OoruNodi Navigation & Layout Components", () => {
-  it("renders English-only public navbar with Destinations, Experiences (8 categories), and auth controls", () => {
+  it("renders English-only public navbar with Home, Explore, Destinations, Services (8 categories), Local Businesses, and auth controls", () => {
     renderWithProviders(<Navbar />);
 
     expect(screen.getByText("OoruNodi")).toBeInTheDocument();
+    expect(screen.getByText("Home")).toBeInTheDocument();
+    expect(screen.getByText("Explore")).toBeInTheDocument();
     expect(screen.getByText("Destinations")).toBeInTheDocument();
     expect(screen.getByText("Local Businesses")).toBeInTheDocument();
-    expect(screen.getByText("Culture & Heritage")).toBeInTheDocument();
-    expect(screen.getByText("Events")).toBeInTheDocument();
+    expect(screen.getByText("Register Business")).toBeInTheDocument();
     expect(screen.getByText("Sign In")).toBeInTheDocument();
-    expect(screen.getByText("Sign Up")).toBeInTheDocument();
     expect(screen.queryByLabelText(/switch language/i)).not.toBeInTheDocument();
     expect(screen.queryByText("ಮುಖಪುಟ")).not.toBeInTheDocument();
 
-    const experiencesBtn = screen.getByRole("button", { name: /experiences/i });
-    fireEvent.click(experiencesBtn);
+    const servicesBtn = screen.getByRole("button", { name: /services/i });
+    fireEvent.click(servicesBtn);
     for (const cat of SERVICE_CATEGORIES) {
       expect(screen.getByText(cat.name)).toBeInTheDocument();
     }
@@ -91,19 +96,21 @@ describe("OoruNodi Navigation & Layout Components", () => {
     expect(screen.getByText("Rural Tourism")).toBeInTheDocument();
   });
 
-  it("renders dashboard layout shell with breadcrumbs and disabled upcoming links", () => {
+  it("renders redesigned dashboard layout shell with breadcrumbs, collapsible sidebar, and clean active routes", () => {
     renderWithProviders(
       <DashboardShell
         role="tourist"
-        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Tourist Portal" }]}
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Tourist Account" }]}
       >
         <div>Dashboard Content</div>
       </DashboardShell>
     );
 
-    expect(screen.getByText("Tourist Portal", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Tourist Account", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("Dashboard Content")).toBeInTheDocument();
-    expect(screen.getByText("Saved Destinations")).toBeInTheDocument();
+    expect(screen.getByText("Explore Destinations")).toBeInTheDocument();
+    expect(screen.queryByText("Soon")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /collapse sidebar/i })).toBeInTheDocument();
   });
 });
 
@@ -450,5 +457,97 @@ describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
     const brandLink = screen.getByRole("link", { name: /^OoruNodi —/i });
     expect(brandLink.className).toContain("shrink-0");
     expect(brandLink.className).toContain("whitespace-nowrap");
+  });
+
+  it("renders Phase 4 dynamic category fields and workflow status badges", () => {
+    const onChange = vi.fn();
+    render(
+      <div>
+        <BusinessStatusBadge status="correction_required" />
+        <DynamicCategoryFields
+          categorySlug="accommodation"
+          categoryName="Accommodation"
+          details={{ property_type: "Heritage Homestay", room_count: 4 }}
+          onChange={onChange}
+        />
+      </div>
+    );
+    expect(screen.getByText("Correction Required")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Heritage Homestay")).toBeInTheDocument();
+  });
+
+  it("renders fixed 5-item MobileBottomNav with accessible links and auth return paths", () => {
+    renderWithProviders(<MobileBottomNav />);
+    const nav = screen.getByRole("navigation", { name: /mobile bottom navigation/i });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Home$/i })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: /^Explore$/i })).toHaveAttribute("href", "/explore");
+    expect(screen.getByRole("link", { name: /^Trips$/i })).toHaveAttribute(
+      "href",
+      "/login?next=%2Ftourist%2Fbookings"
+    );
+    expect(screen.getByRole("link", { name: /^Saved$/i })).toHaveAttribute(
+      "href",
+      "/login?next=%2Ftourist%2Fsaved"
+    );
+    expect(screen.getByRole("link", { name: /^Account$/i })).toHaveAttribute(
+      "href",
+      "/login?next=%2Ftourist"
+    );
+  });
+
+  it("opens mobile FilterDrawer dialog when filter trigger is clicked", () => {
+    renderWithProviders(
+      <FilterDrawer action="/destinations" resetHref="/destinations" activeFilterCount={1}>
+        <input type="search" name="q" aria-label="Search destinations" />
+      </FilterDrawer>
+    );
+    const trigger = screen.getByRole("button", { name: /search & filters/i });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: /filter options/i })).toBeInTheDocument();
+  });
+
+  it("renders role-based LoginPage and switches Tourist, Business Owner, and Administrator views dynamically", () => {
+    renderWithProviders(<LoginPage />);
+
+    expect(screen.getByText("Discover more. Experience local.")).toBeInTheDocument();
+    expect(screen.getByText("Discover Karnataka. Support Local.")).toBeInTheDocument();
+
+    // Default Tourist portal
+    expect(screen.getByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Sign In$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create a tourist account" })).toHaveAttribute(
+      "href",
+      "/register/tourist"
+    );
+
+    // Switch to Business Owner portal
+    fireEvent.click(screen.getByRole("tab", { name: "Business Owner" }));
+    expect(
+      screen.getByRole("heading", { name: "Welcome to OoruNodi Business." })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in to Business Portal" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create a business owner account" })).toHaveAttribute(
+      "href",
+      "/register/business"
+    );
+
+    // Switch to Administrator portal (no public admin registration)
+    fireEvent.click(screen.getByRole("tab", { name: "Administrator" }));
+    expect(screen.getByRole("heading", { name: "Administrator Sign In" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Secure Admin Sign In" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /create.*admin/i })).not.toBeInTheDocument();
+
+    // Password toggle and forgot-password link remain intact
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute(
+      "href",
+      "/forgot-password"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByPlaceholderText("Enter your password")).toHaveAttribute("type", "text");
+
+    // Empty role fallback defense
+    expect(resolvePrimaryRole([])).toBeNull();
+    expect(resolveDashboardRoute([])).toBe("/unauthorized");
   });
 });

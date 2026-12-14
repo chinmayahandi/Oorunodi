@@ -88,17 +88,70 @@ export async function registerAccount(input: RegisterAccountInput): Promise<Regi
   }
 }
 
+function isTransientSupabaseNetworkError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
+  const msg = "message" in err ? String((err as { message?: unknown }).message ?? "").toLowerCase() : "";
+  return (
+    name === "AuthRetryableFetchError" ||
+    msg.includes("failed to fetch") ||
+    msg.includes("network") ||
+    msg.includes("connection") ||
+    msg.includes("reset") ||
+    msg.includes("load failed") ||
+    msg.includes("timeout")
+  );
+}
+
 export async function loginWithPassword(email: string, password: string) {
   const supabase = requireSupabaseClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
-    password,
-  });
+  const normalizedEmail = email.trim().toLowerCase();
 
-  if (error) {
-    throw new AuthServiceError(error.message, error.code ?? "LOGIN_FAILED");
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      });
+
+      if (!error) {
+        return data;
+      }
+
+      if (attempt < 2 && isTransientSupabaseNetworkError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      }
+
+      if (isTransientSupabaseNetworkError(error)) {
+        throw new AuthServiceError(
+          "Temporary connection reset while contacting the authentication service. Please try again.",
+          "AUTH_NETWORK_RESET"
+        );
+      }
+      throw new AuthServiceError(error.message, error.code ?? "LOGIN_FAILED");
+    } catch (err) {
+      if (err instanceof AuthServiceError) {
+        throw err;
+      }
+      if (attempt < 2 && isTransientSupabaseNetworkError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      }
+      if (isTransientSupabaseNetworkError(err)) {
+        throw new AuthServiceError(
+          "Temporary connection reset while contacting the authentication service. Please try again.",
+          "AUTH_NETWORK_RESET"
+        );
+      }
+      throw new AuthServiceError(
+        err instanceof Error ? err.message : "Could not sign in. Please try again.",
+        "LOGIN_FAILED"
+      );
+    }
   }
-  return data;
+
+  throw new AuthServiceError("Could not complete sign in. Please try again.", "LOGIN_FAILED");
 }
 
 export async function logoutAccount(): Promise<void> {
@@ -215,7 +268,7 @@ export async function verifyTotpCode(factorId: string, code: string) {
 
 // FastAPI Verified Backend Endpoints
 export function fetchAuthMe(accessToken: string): Promise<ApiResponse<UserProfile>> {
-  return apiClient.get<UserProfile>("/auth/me", { accessToken, timeoutMs: 30000 });
+  return apiClient.get<UserProfile>("/auth/me", { accessToken, timeoutMs: 25000, retries: 2 });
 }
 
 export async function fetchAuthMeWithRefresh(
@@ -294,11 +347,22 @@ export function formatAuthError(err: unknown): { message: string; needsVerificat
       needsVerification: true,
     };
   }
+  if (
+    lower.includes("failed to fetch") ||
+    lower.includes("connection reset") ||
+    lower.includes("network")
+  ) {
+    return {
+      message:
+        "Temporary network reset reaching authentication. Please wait a few seconds and try again.",
+      needsVerification: false,
+    };
+  }
   return { message: rawMsg, needsVerification: false };
 }
 
 export function fetchAuthSession(accessToken: string): Promise<ApiResponse<AuthSessionSummary>> {
-  return apiClient.get<AuthSessionSummary>("/auth/session", { accessToken });
+  return apiClient.get<AuthSessionSummary>("/auth/session", { accessToken, retries: 1 });
 }
 
 export function updateMyProfile(
@@ -309,17 +373,34 @@ export function updateMyProfile(
 }
 
 export function fetchTouristProfile(accessToken: string): Promise<ApiResponse<TouristProfile>> {
-  return apiClient.get<TouristProfile>("/tourists/me", { accessToken });
+  return apiClient.get<TouristProfile>("/tourists/me", { accessToken, retries: 1 });
+}
+
+export function updateTouristProfile(
+  accessToken: string,
+  payload: Partial<{
+    home_city: string | null;
+    home_state: string | null;
+    travel_interests: string[];
+    emergency_contact_name: string | null;
+    emergency_contact_phone: string | null;
+    accessibility_notes: string | null;
+  }>
+): Promise<ApiResponse<TouristProfile>> {
+  return apiClient.patch<TouristProfile>("/tourists/me", payload, { accessToken });
 }
 
 export function fetchBusinessOnboardingStatus(
   accessToken: string
 ): Promise<ApiResponse<BusinessOnboardingStatus>> {
-  return apiClient.get<BusinessOnboardingStatus>("/businesses/onboarding-status", { accessToken });
+  return apiClient.get<BusinessOnboardingStatus>("/businesses/onboarding-status", {
+    accessToken,
+    retries: 1,
+  });
 }
 
 export function checkAdminAccess(accessToken: string): Promise<ApiResponse<AdminAccessSummary>> {
-  return apiClient.get<AdminAccessSummary>("/admin/access-check", { accessToken });
+  return apiClient.get<AdminAccessSummary>("/admin/access-check", { accessToken, retries: 1 });
 }
 
 export async function triggerWelcomeEmail(accessToken: string): Promise<void> {

@@ -1,15 +1,37 @@
 """Repository for profiles, roles, tourist profiles, and preferences."""
 
+from concurrent.futures import ThreadPoolExecutor
+import copy
 import logging
 import re
+import threading
+import time
 from typing import Any
 
 from supabase import Client
 
-from app.integrations.supabase import get_service_supabase_client, get_user_supabase_client
+from app.integrations.supabase import (
+    execute_supabase_retry,
+    get_service_supabase_client,
+    get_user_supabase_client,
+)
 
 logger = logging.getLogger("oorunodi.repositories.user")
 _PHONE_RE = re.compile(r"^\+?[0-9]{10,15}$")
+
+_SEC_CTX_TTL_SECONDS = 5.0
+_SEC_CTX_MAX_ENTRIES = 512
+_sec_ctx_lock = threading.Lock()
+_sec_ctx_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def invalidate_user_security_context(user_id: str | None = None) -> None:
+    """Invalidate short-TTL verified user security context entries."""
+    with _sec_ctx_lock:
+        if user_id is None:
+            _sec_ctx_cache.clear()
+        else:
+            _sec_ctx_cache.pop(user_id, None)
 
 
 class UserRepository:
@@ -23,31 +45,58 @@ class UserRepository:
 
     def get_user_security_context(self, user_id: str) -> dict[str, Any] | None:
         """Load profile status and active roles from PostgreSQL (never from client metadata)."""
-        client = self._service()
-        profile_res = (
-            client.table("profiles")
-            .select(
-                "id, full_name, email, phone, avatar_url, preferred_language, "
-                "account_status, deleted_at, created_at, updated_at"
-            )
-            .eq("id", user_id)
-            .is_("deleted_at", "null")
-            .limit(1)
-            .execute()
-        )
-        rows = profile_res.data or []
-        if not rows:
-            return None
+        if self._service_client is None:
+            now_mono = time.monotonic()
+            with _sec_ctx_lock:
+                cached = _sec_ctx_cache.get(user_id)
+                if cached and (now_mono - cached[0]) < _SEC_CTX_TTL_SECONDS:
+                    return copy.deepcopy(cached[1])
 
-        profile = dict(rows[0])
-        roles_res = (
-            client.table("user_roles")
-            .select("role")
-            .eq("user_id", user_id)
-            .eq("is_active", True)
-            .execute()
-        )
-        profile["roles"] = [str(r["role"]) for r in (roles_res.data or [])]
+        def _fetch() -> dict[str, Any] | None:
+            client = self._service()
+
+            def _load_profile():
+                return (
+                    client.table("profiles")
+                    .select(
+                        "id, full_name, email, phone, avatar_url, preferred_language, "
+                        "account_status, deleted_at, created_at, updated_at"
+                    )
+                    .eq("id", user_id)
+                    .is_("deleted_at", "null")
+                    .limit(1)
+                    .execute()
+                )
+
+            def _load_roles():
+                return (
+                    client.table("user_roles")
+                    .select("role")
+                    .eq("user_id", user_id)
+                    .eq("is_active", True)
+                    .execute()
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_prof = pool.submit(_load_profile)
+                f_roles = pool.submit(_load_roles)
+                profile_res = f_prof.result()
+                roles_res = f_roles.result()
+
+            rows = profile_res.data or []
+            if not rows:
+                return None
+
+            profile = dict(rows[0])
+            profile["roles"] = [str(r["role"]) for r in (roles_res.data or [])]
+            return profile
+
+        profile = execute_supabase_retry(_fetch, retries=1)
+        if profile is not None and self._service_client is None:
+            with _sec_ctx_lock:
+                if len(_sec_ctx_cache) >= _SEC_CTX_MAX_ENTRIES:
+                    _sec_ctx_cache.clear()
+                _sec_ctx_cache[user_id] = (time.monotonic(), copy.deepcopy(profile))
         return profile
 
     def reconcile_missing_profile(self, user_id: str) -> dict[str, Any] | None:
@@ -144,6 +193,7 @@ class UserRepository:
         ).execute()
 
         data = rpc_res.data
+        invalidate_user_security_context()
         if isinstance(data, list):
             return dict(data[0]) if data else None
         if isinstance(data, dict):
@@ -161,6 +211,7 @@ class UserRepository:
             .eq("id", user_id)
             .execute()
         )
+        invalidate_user_security_context(user_id)
 
     def get_tourist_profile(self, user_id: str) -> dict[str, Any] | None:
         """Fetch tourist-specific profile record."""

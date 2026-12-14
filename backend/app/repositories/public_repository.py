@@ -37,12 +37,15 @@ from app.schemas.public import (
     PublicReviewItem,
     PublicSearchResultItem,
     PublicSearchSuggestion,
+    PublicSeasonalPricingItem,
+    PublicServiceAvailabilitySummary,
     PublicServiceDetail,
     PublicServicePricingItem,
     PublicServiceSummary,
     PublicStateItem,
     PublicTalukItem,
 )
+from app.schemas.service import compute_discount_percent
 
 logger = logging.getLogger("oorunodi.repositories.public")
 
@@ -111,6 +114,20 @@ def _to_float(val: Any) -> float | None:
         return float(val)
     except (TypeError, ValueError):
         return None
+
+
+def _safe_query_cat_details(client: Client, business_id: str) -> list[dict[str, Any]]:
+    try:
+        return (
+            client.table("business_category_details")
+            .select("category_id, category_slug, details")
+            .eq("business_id", business_id)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        return []
 
 
 class PublicRepository:
@@ -754,7 +771,29 @@ class PublicRepository:
         districts = self._district_lookup()
         categories = {c["slug"]: c for c in self._category_lookup().values()}
 
-        eligible_rows = [r for r in rows if str(r["business_id"]) in businesses]
+        eligible_biz_rows = [r for r in rows if str(r["business_id"]) in businesses]
+        if not eligible_biz_rows:
+            return []
+
+        eligible_biz_ids = list({str(r["business_id"]) for r in eligible_biz_rows})
+        mapping_rows = (
+            client.table("business_category_mappings")
+            .select("business_id, category_id, verification_status")
+            .in_("business_id", eligible_biz_ids)
+            .execute()
+            .data
+            or []
+        )
+        approved_pairs = {
+            (str(m["business_id"]), str(m["category_id"]))
+            for m in mapping_rows
+            if m.get("verification_status") is None or str(m.get("verification_status")) == "approved"
+        }
+        eligible_rows = [
+            r
+            for r in eligible_biz_rows
+            if (str(r["business_id"]), str(r["category_id"])) in approved_pairs
+        ]
         if not eligible_rows:
             return []
 
@@ -768,6 +807,7 @@ class PublicRepository:
                 client.table("service_images")
                 .select("service_id, secure_url, is_primary, sort_order")
                 .in_("service_id", service_ids)
+                .eq("is_active", True)
                 .order("is_primary", desc=True)
                 .order("sort_order")
                 .execute()
@@ -778,7 +818,7 @@ class PublicRepository:
         def _fetch_svc_pricing() -> list[dict[str, Any]]:
             return (
                 client.table("service_pricing")
-                .select("service_id, base_amount_paise, unit_type")
+                .select("service_id, base_amount_paise, discounted_amount_paise, unit_type")
                 .in_("service_id", service_ids)
                 .eq("is_active", True)
                 .order("base_amount_paise")
@@ -787,9 +827,23 @@ class PublicRepository:
                 or []
             )
 
+        def _fetch_svc_scheds() -> list[dict[str, Any]]:
+            try:
+                return (
+                    client.table("service_availability_schedules")
+                    .select("service_id, availability_mode, available_weekdays, default_capacity, is_temporarily_unavailable")
+                    .in_("service_id", service_ids)
+                    .execute()
+                    .data
+                    or []
+                )
+            except Exception:
+                return []
+
         tasks: dict[str, Callable[[], Any]] = {
             "images": _fetch_svc_images,
             "pricing": _fetch_svc_pricing,
+            "scheds": _fetch_svc_scheds,
         }
         for cat_slug, sids in by_cat.items():
             table_name = CATEGORY_DETAIL_TABLE_MAP.get(cat_slug)
@@ -827,13 +881,28 @@ class PublicRepository:
                     if k not in ("service_id", "category_slug", "created_at", "updated_at")
                 }
 
+        sched_by_service = {str(sc["service_id"]): sc for sc in (bundle.get("scheds") or [])}
+
         results: list[PublicServiceSummary] = []
         for r in eligible_rows:
             sid = str(r["id"])
             biz = businesses[str(r["business_id"])]
-            dist = districts.get(str(biz.get("district_id") or ""), {})
+            dist = districts.get(str(r.get("district_id") or biz.get("district_id") or ""), {})
             cat = categories.get(str(r["category_slug"]), {})
             pr = min_pricing.get(sid, {})
+            sc = sched_by_service.get(sid)
+            base_p = int(pr["base_amount_paise"]) if pr.get("base_amount_paise") is not None else None
+            disc_p = (
+                int(pr["discounted_amount_paise"])
+                if pr.get("discounted_amount_paise") is not None
+                else None
+            )
+            avail_text: str | None = None
+            if sc:
+                if sc.get("is_temporarily_unavailable"):
+                    avail_text = "Temporarily unavailable"
+                elif sc.get("default_capacity"):
+                    avail_text = f"Capacity: {sc['default_capacity']}"
             results.append(
                 PublicServiceSummary(
                     id=sid,
@@ -849,10 +918,15 @@ class PublicRepository:
                     business_verified=True,
                     district_name=dist.get("name"),
                     district_slug=dist.get("slug"),
-                    locality=biz.get("locality"),
+                    locality=r.get("locality") or biz.get("locality"),
                     primary_image_url=primary_imgs.get(sid),
-                    starting_price_paise=pr.get("base_amount_paise"),
+                    starting_price_paise=base_p,
+                    discounted_price_paise=disc_p,
+                    discount_percent=(
+                        compute_discount_percent(base_p, disc_p) if base_p is not None else 0
+                    ),
                     pricing_unit=pr.get("unit_type"),
+                    availability_summary=avail_text,
                     category_details=details_by_service.get(sid, {}),
                 )
             )
@@ -974,6 +1048,7 @@ class PublicRepository:
                     client.table("service_images")
                     .select("id, secure_url, alt_text, is_primary")
                     .eq("service_id", summary.id)
+                    .eq("is_active", True)
                     .order("is_primary", desc=True)
                     .order("sort_order")
                     .execute()
@@ -982,10 +1057,46 @@ class PublicRepository:
                 ),
                 "pricing": lambda: (
                     client.table("service_pricing")
-                    .select("id, pricing_label, unit_type, currency, base_amount_paise, tax_rate_bps")
+                    .select(
+                        "id, pricing_label, unit_type, currency, base_amount_paise, "
+                        "discounted_amount_paise, min_participants, max_participants, tax_rate_bps"
+                    )
                     .eq("service_id", summary.id)
                     .eq("is_active", True)
                     .order("base_amount_paise")
+                    .execute()
+                    .data
+                    or []
+                ),
+                "seasonal_pricing": lambda: (
+                    client.table("service_seasonal_pricing")
+                    .select(
+                        "id, season_name, start_date, end_date, price_paise, "
+                        "discounted_amount_paise, priority"
+                    )
+                    .eq("service_id", summary.id)
+                    .eq("is_active", True)
+                    .order("priority")
+                    .order("start_date")
+                    .execute()
+                    .data
+                    or []
+                ),
+                "availability_schedule": lambda: (
+                    client.table("service_availability_schedules")
+                    .select("*")
+                    .eq("service_id", summary.id)
+                    .limit(1)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "availability_dates": lambda: (
+                    client.table("service_availability")
+                    .select("available_date, total_capacity, is_blocked, start_time, end_time, notes")
+                    .eq("service_id", summary.id)
+                    .order("available_date")
+                    .limit(45)
                     .execute()
                     .data
                     or []
@@ -1039,10 +1150,86 @@ class PublicRepository:
                 unit_type=str(p["unit_type"]),
                 currency=str(p["currency"]),
                 base_amount_paise=int(p["base_amount_paise"]),
+                discounted_amount_paise=(
+                    int(p["discounted_amount_paise"])
+                    if p.get("discounted_amount_paise") is not None
+                    else None
+                ),
+                discount_percent=compute_discount_percent(
+                    int(p["base_amount_paise"]),
+                    int(p["discounted_amount_paise"])
+                    if p.get("discounted_amount_paise") is not None
+                    else None,
+                ),
+                min_participants=int(p.get("min_participants") or 1),
+                max_participants=p.get("max_participants"),
                 tax_rate_bps=int(p["tax_rate_bps"]),
             )
             for p in bundle["pricing"]
         ]
+        seasonal_pricing = [
+            PublicSeasonalPricingItem(
+                id=str(sp["id"]),
+                season_name=str(sp["season_name"]),
+                start_date=str(sp["start_date"]),
+                end_date=str(sp["end_date"]),
+                price_paise=int(sp["price_paise"]),
+                discounted_amount_paise=(
+                    int(sp["discounted_amount_paise"])
+                    if sp.get("discounted_amount_paise") is not None
+                    else None
+                ),
+                discount_percent=compute_discount_percent(
+                    int(sp["price_paise"]),
+                    int(sp["discounted_amount_paise"])
+                    if sp.get("discounted_amount_paise") is not None
+                    else None,
+                ),
+                priority=int(sp.get("priority") or 1),
+            )
+            for sp in (bundle.get("seasonal_pricing") or [])
+        ]
+        sched_rows = bundle.get("availability_schedule") or []
+        date_rows = bundle.get("availability_dates") or []
+        availability_out = (
+            PublicServiceAvailabilitySummary(
+                availability_mode=str(sched_rows[0]["availability_mode"]),
+                timezone=str(sched_rows[0].get("timezone") or "Asia/Kolkata"),
+                available_weekdays=list(sched_rows[0].get("available_weekdays") or []),
+                operating_start_time=(
+                    str(sched_rows[0]["operating_start_time"])[:5]
+                    if sched_rows[0].get("operating_start_time")
+                    else None
+                ),
+                operating_end_time=(
+                    str(sched_rows[0]["operating_end_time"])[:5]
+                    if sched_rows[0].get("operating_end_time")
+                    else None
+                ),
+                time_slots=list(sched_rows[0].get("time_slots") or []),
+                default_capacity=int(sched_rows[0].get("default_capacity") or 0),
+                is_temporarily_unavailable=bool(
+                    sched_rows[0].get("is_temporarily_unavailable", False)
+                ),
+                unavailability_reason=sched_rows[0].get("unavailability_reason"),
+                blocked_dates=[
+                    str(d["available_date"]) for d in date_rows if d.get("is_blocked")
+                ],
+                date_overrides=[
+                    {
+                        "available_date": str(d["available_date"]),
+                        "total_capacity": int(d.get("total_capacity") or 0),
+                        "is_blocked": bool(d.get("is_blocked", False)),
+                        "start_time": str(d["start_time"])[:5] if d.get("start_time") else None,
+                        "end_time": str(d["end_time"])[:5] if d.get("end_time") else None,
+                        "notes": d.get("notes"),
+                    }
+                    for d in date_rows
+                ],
+            )
+            if sched_rows
+            else None
+        )
         amenity_rows = bundle["amenities"]
         reviews = [PublicReviewItem(**rv) for rv in bundle["reviews"]]
         related = bundle["related"]
@@ -1051,8 +1238,13 @@ class PublicRepository:
         return PublicServiceDetail(
             **summary.model_dump(),
             description=raw.get("description"),
+            location_label=raw.get("location_label"),
+            included_items=list(raw.get("included_items") or []),
+            excluded_items=list(raw.get("excluded_items") or []),
             images=images,
             pricing=pricing,
+            seasonal_pricing=seasonal_pricing,
+            availability=availability_out,
             amenities=amenity_rows,
             reviews=reviews,
             related_services=related,
@@ -1080,7 +1272,7 @@ class PublicRepository:
                 ),
                 "mappings": lambda: (
                     client.table("business_category_mappings")
-                    .select("business_id, category_id")
+                    .select("*")
                     .in_("business_id", biz_ids)
                     .execute()
                     .data
@@ -1109,6 +1301,10 @@ class PublicRepository:
 
         biz_cats: dict[str, list[str]] = {}
         for m in bundle["mappings"]:
+            # Expose only approved categories when per-category verification status is tracked
+            cat_ver_status = m.get("verification_status")
+            if cat_ver_status is not None and str(cat_ver_status) != "approved":
+                continue
             cat = categories.get(str(m["category_id"]))
             if cat:
                 biz_cats.setdefault(str(m["business_id"]), []).append(str(cat["slug"]))
@@ -1221,6 +1417,20 @@ class PublicRepository:
                     .data
                     or []
                 ),
+                "gallery": lambda: (
+                    client.table("business_images")
+                    .select("id, secure_url, alt_text, sort_order")
+                    .eq("business_id", bid)
+                    .eq("image_role", "gallery")
+                    .eq("is_active", True)
+                    .order("sort_order")
+                    .execute()
+                    .data
+                    or []
+                ),
+                "cat_details": lambda: (
+                    _safe_query_cat_details(client, bid)
+                ),
                 "services": lambda: self.list_services(
                     business_slug=summary.slug, page=1, page_size=50
                 ).items,
@@ -1239,15 +1449,37 @@ class PublicRepository:
         )
         addr_rows = bundle["addr"]
         addr = addr_rows[0] if addr_rows else {}
+        gallery_images = [
+            PublicImageItem(
+                id=str(g["id"]),
+                secure_url=str(g["secure_url"]),
+                alt_text=g.get("alt_text"),
+                is_primary=False,
+            )
+            for g in (bundle.get("gallery") or [])
+        ]
+        approved_slugs = set(summary.categories)
+        approved_cat_details = [
+            {
+                "category_slug": str(d["category_slug"]),
+                "details": dict(d.get("details") or {}),
+            }
+            for d in (bundle.get("cat_details") or [])
+            if str(d.get("category_slug")) in approved_slugs
+        ]
         services = bundle["services"]
         reviews = [PublicReviewItem(**rv) for rv in bundle["reviews"]]
 
         return PublicBusinessDetail(
             **summary.model_dump(),
+            ownership_type=r.get("ownership_type"),
             contact_email=r.get("contact_email"),
             contact_phone=r.get("contact_phone"),
+            website_url=r.get("website_url"),
             latitude=_to_float(addr.get("latitude")),
             longitude=_to_float(addr.get("longitude")),
+            gallery_images=gallery_images,
+            approved_category_details=approved_cat_details,
             services=services,
             reviews=reviews,
         )

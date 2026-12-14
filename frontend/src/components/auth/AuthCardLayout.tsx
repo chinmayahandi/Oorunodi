@@ -22,30 +22,30 @@ export function AuthCardLayout({
   maxWidth = "md",
 }: AuthCardLayoutProps) {
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-cream py-8 sm:py-12">
+    <div className="flex min-h-screen flex-col justify-between bg-[#F8FAF9] py-6 sm:py-10">
       <Container size="narrow" className="flex flex-col items-center">
         <div className="flex w-full items-center justify-between gap-3">
           <OoruNodiBrand size="md" showTagline />
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-ink transition-colors hover:bg-secondary"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B24] transition-colors hover:bg-slate-50"
           >
             <ArrowLeft className="size-3.5" />
-            Portal Home
+            Home
           </Link>
         </div>
 
         <div
           className={cn(
-            "mt-8 w-full rounded-3xl border border-border bg-white p-6 sm:p-8 ooru-card-elevated",
+            "mt-6 w-full rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm sm:mt-8 sm:p-8",
             maxWidth === "lg" ? "max-w-xl" : "max-w-md"
           )}
         >
           {badge && <div className="mb-3">{badge}</div>}
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[28px]">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#172B24] sm:text-[28px]">
             {title}
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-secondary-ink">{subtitle}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#64748B]">{subtitle}</p>
 
           {!env.supabaseConfigured && (
             <div

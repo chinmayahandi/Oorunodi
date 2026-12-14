@@ -177,7 +177,10 @@ class PublicServiceSummary(BaseModel):
     locality: str | None = None
     primary_image_url: str | None = None
     starting_price_paise: int | None = None
+    discounted_price_paise: int | None = None
+    discount_percent: int = 0
     pricing_unit: str | None = None
+    availability_summary: str | None = None
     category_details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -189,7 +192,40 @@ class PublicServicePricingItem(BaseModel):
     unit_type: str
     currency: str
     base_amount_paise: int
+    discounted_amount_paise: int | None = None
+    discount_percent: int = 0
+    min_participants: int = 1
+    max_participants: int | None = None
     tax_rate_bps: int
+
+
+class PublicSeasonalPricingItem(BaseModel):
+    """Public seasonal/date-based INR rate rule."""
+
+    id: str
+    season_name: str
+    start_date: str
+    end_date: str
+    price_paise: int
+    discounted_amount_paise: int | None = None
+    discount_percent: int = 0
+    priority: int = 1
+
+
+class PublicServiceAvailabilitySummary(BaseModel):
+    """Publicly visible operating hours, weekdays, capacity and blocked dates (no fake slots)."""
+
+    availability_mode: str
+    timezone: str = "Asia/Kolkata"
+    available_weekdays: list[int] = Field(default_factory=list)
+    operating_start_time: str | None = None
+    operating_end_time: str | None = None
+    time_slots: list[dict[str, Any]] = Field(default_factory=list)
+    default_capacity: int = 1
+    is_temporarily_unavailable: bool = False
+    unavailability_reason: str | None = None
+    blocked_dates: list[str] = Field(default_factory=list)
+    date_overrides: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class PublicReviewItem(BaseModel):
@@ -206,24 +242,30 @@ class PublicServiceDetail(PublicServiceSummary):
     """Detailed category-aware public service view."""
 
     description: str | None = None
+    location_label: str | None = None
+    included_items: list[str] = Field(default_factory=list)
+    excluded_items: list[str] = Field(default_factory=list)
     images: list[PublicImageItem] = Field(default_factory=list)
     pricing: list[PublicServicePricingItem] = Field(default_factory=list)
+    seasonal_pricing: list[PublicSeasonalPricingItem] = Field(default_factory=list)
+    availability: PublicServiceAvailabilitySummary | None = None
     amenities: list[dict[str, str | None]] = Field(default_factory=list)
     reviews: list[PublicReviewItem] = Field(default_factory=list)
     related_services: list[PublicServiceSummary] = Field(default_factory=list)
     nearby_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
-    booking_status_notice: str = (
-        "Online reservations and instant availability checks will be available here soon."
-    )
 
 
 class PublicBusinessDetail(PublicBusinessSummary):
     """Detailed public business profile (excludes private verification documents)."""
 
+    ownership_type: str | None = None
     contact_email: str | None = None
     contact_phone: str | None = None
+    website_url: str | None = None
     latitude: float | None = None
     longitude: float | None = None
+    gallery_images: list[PublicImageItem] = Field(default_factory=list)
+    approved_category_details: list[dict[str, Any]] = Field(default_factory=list)
     services: list[PublicServiceSummary] = Field(default_factory=list)
     reviews: list[PublicReviewItem] = Field(default_factory=list)
 

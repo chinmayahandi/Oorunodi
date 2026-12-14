@@ -43,7 +43,7 @@ export function OoruNodiBrand({
           height={dims.imgHeight}
           className="shrink-0 object-contain"
           style={{ width: dims.imgWidth, height: dims.imgHeight }}
-          priority={size === "md"}
+          loading="eager"
         />
       </span>
       <span className="flex shrink-0 flex-col leading-tight whitespace-nowrap">

@@ -4,19 +4,21 @@ import { ArrowRight, Compass, Map } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
 import { SectionHeading } from "@/components/common/SectionHeading";
+import { GlobalSearchInput } from "@/components/public/GlobalSearchInput";
 import {
   PublicCategoryCard,
   PublicDestinationCard,
   PublicDistrictCard,
+  PublicServiceCard,
 } from "@/components/public/TourismCards";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
-import { getPublicHome } from "@/services/public.service";
+import { getPublicHome, getPublicServices } from "@/services/public.service";
 
 export const metadata: Metadata = {
   title: "Explore Karnataka",
   description:
-    "Explore Karnataka's districts, popular tourist destinations (Mysuru, Hampi in Vijayanagara, Kodagu), tourism themes, and interactive map.",
+    "Explore Karnataka's districts, popular tourist destinations, eight tourism categories, verified services, and interactive map.",
   alternates: { canonical: "/explore" },
 };
 
@@ -24,7 +26,7 @@ export const revalidate = 600;
 
 const TOURISM_THEMES = [
   { slug: "heritage", label: "Heritage" },
-  { slug: "nature", label: "Nature & Hills" },
+  { slug: "nature", label: "Nature" },
   { slug: "coastal", label: "Coastal" },
   { slug: "rural", label: "Rural" },
   { slug: "religious", label: "Religious" },
@@ -33,92 +35,128 @@ const TOURISM_THEMES = [
 ] as const;
 
 export default async function ExploreKarnatakaPage() {
-  const home = await getPublicHome();
+  const [home, servicesData] = await Promise.all([
+    getPublicHome(),
+    getPublicServices({ page: 1, page_size: 6 }),
+  ]);
+
+  const services = servicesData?.items ?? [];
 
   return (
-    <div className="py-10 sm:py-14">
-      <Container className="space-y-14">
-        <div className="space-y-4">
+    <div className="py-5 sm:py-12">
+      <Container className="space-y-8 sm:space-y-12">
+        <div className="space-y-3 sm:space-y-4">
           <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Explore Karnataka" }]} />
-          <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <SectionHeading
-              eyebrow="Karnataka Discovery Hub"
+              eyebrow="Karnataka Discovery"
               title="Explore Karnataka"
-              description="Navigate districts, taluks, verified tourist destinations, tourism themes, and mapped experiences across Karnataka."
+              description="Discover districts, verified tourist destinations, bookable local experiences, and regional themes."
             />
-            <div className="flex flex-wrap gap-2">
+            <div className="flex shrink-0 gap-2">
               <Button variant="primary" size="sm" asChild>
                 <Link href="/map">
-                  <Map className="size-4" />
-                  Interactive Map
+                  <Map className="size-3.5" />
+                  Map
                 </Link>
               </Button>
               <Button variant="secondary" size="sm" asChild>
-                <Link href="/districts">All 31 Districts</Link>
+                <Link href="/districts">Districts</Link>
               </Button>
             </div>
           </div>
 
-          {/* Tourism Types Quick Filter Strip */}
-          <div className="flex flex-wrap gap-2 pt-2">
+          <GlobalSearchInput placeholder="Search destinations, stays, guides, food..." />
+
+          {/* Tourism Themes Horizontal Strip */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap">
             {TOURISM_THEMES.map((theme) => (
-              <Button key={theme.slug} variant="secondary" size="sm" asChild>
-                <Link href={`/destinations?tourism_type=${theme.slug}`}>
-                  <Compass className="size-3.5 text-forest" />
-                  {theme.label}
-                </Link>
-              </Button>
+              <Link
+                key={theme.slug}
+                href={`/destinations?tourism_type=${theme.slug}`}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[#172B24] transition-colors hover:border-[#126B45]/40 hover:bg-[#126B45]/5 hover:text-[#126B45]"
+              >
+                <Compass className="size-3.5 text-[#126B45]" />
+                {theme.label}
+              </Link>
             ))}
           </div>
         </div>
 
-        <section className="space-y-6">
+        {/* Service Categories */}
+        <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold text-ink">Featured Districts</h2>
+            <h2 className="text-lg font-bold text-[#172B24] sm:text-xl">Categories</h2>
             <Link
-              href="/districts"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
+              href="/categories"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
             >
-              View all districts <ArrowRight className="size-4" />
+              All 8 <ArrowRight className="size-3.5" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {(home?.featured_districts ?? []).map((district) => (
-              <PublicDistrictCard key={district.id} district={district} />
+          <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
+            {(home?.categories ?? []).map((cat) => (
+              <div key={cat.slug} className="w-[144px] shrink-0 snap-start sm:w-auto">
+                <PublicCategoryCard category={cat} />
+              </div>
             ))}
           </div>
         </section>
 
-        <section className="space-y-6">
+        {/* Bookable Services */}
+        {services.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-[#172B24] sm:text-xl">
+                Bookable Experiences
+              </h2>
+              <Link
+                href="/search?entity_type=service"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
+              >
+                View all <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {services.map((service) => (
+                <PublicServiceCard key={service.id} service={service} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Featured Destinations */}
+        <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold text-ink">Featured Destinations</h2>
+            <h2 className="text-lg font-bold text-[#172B24] sm:text-xl">Popular Destinations</h2>
             <Link
               href="/destinations"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
             >
-              Browse destinations <ArrowRight className="size-4" />
+              Browse all <ArrowRight className="size-3.5" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(home?.featured_destinations ?? []).map((dest) => (
               <PublicDestinationCard key={dest.id} destination={dest} />
             ))}
           </div>
         </section>
 
-        <section className="space-y-6">
+        {/* Featured Districts */}
+        <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold text-ink">Service Categories</h2>
+            <h2 className="text-lg font-bold text-[#172B24] sm:text-xl">Featured Districts</h2>
             <Link
-              href="/categories"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
+              href="/districts"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
             >
-              All 8 categories <ArrowRight className="size-4" />
+              All districts <ArrowRight className="size-3.5" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {(home?.categories ?? []).map((cat) => (
-              <PublicCategoryCard key={cat.slug} category={cat} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {(home?.featured_districts ?? []).map((district) => (
+              <PublicDistrictCard key={district.id} district={district} />
             ))}
           </div>
         </section>

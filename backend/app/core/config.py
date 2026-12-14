@@ -85,7 +85,19 @@ class Settings(BaseSettings):
     CAPTCHA_ENABLED: bool = False
     TURNSTILE_SECRET_KEY: SecretStr | None = None
 
-    # Future Phase Integration Placeholders (unused in Phase 2/3)
+    # Phase 7: Cashfree Sandbox Payment, Commission & Simulated Settlement Config
+    PAYMENT_PROVIDER: Literal["cashfree"] = "cashfree"
+    PAYMENT_MODE: Literal["test", "sandbox", "production"] = "test"
+    CASHFREE_APP_ID: SecretStr | None = None
+    CASHFREE_SECRET_KEY: SecretStr | None = None
+    CASHFREE_BASE_URL: AnyHttpUrl = Field(default="https://sandbox.cashfree.com/pg")
+    CASHFREE_API_VERSION: str = Field(default="2025-01-01", min_length=4, max_length=32)
+    CASHFREE_WEBHOOK_URL: str | None = None
+    PLATFORM_COMMISSION_PERCENT: int = Field(default=10, ge=0, le=100)
+    BOOKING_PAYMENT_HOLD_MINUTES: int = Field(default=30, ge=5, le=1440)
+    SETTLEMENT_MODE: Literal["simulated", "easy_split_disabled"] = "simulated"
+
+    # Future Phase Integration Placeholders
     RAZORPAY_KEY_ID: SecretStr | None = None
     RAZORPAY_KEY_SECRET: SecretStr | None = None
     GEMINI_API_KEY: SecretStr | None = None
@@ -103,6 +115,9 @@ class Settings(BaseSettings):
         "EMAIL_BRAND_LOGO_URL",
         "EMAIL_REPLY_TO",
         "TURNSTILE_SECRET_KEY",
+        "CASHFREE_APP_ID",
+        "CASHFREE_SECRET_KEY",
+        "CASHFREE_WEBHOOK_URL",
         "RAZORPAY_KEY_ID",
         "RAZORPAY_KEY_SECRET",
         "GEMINI_API_KEY",
@@ -164,10 +179,11 @@ class Settings(BaseSettings):
         for origin in (self.FRONTEND_URL, *(self.ALLOWED_CORS_ORIGINS.split(",") if self.ALLOWED_CORS_ORIGINS else ())):
             if origin.strip() == "*":
                 raise ValueError("Wildcard '*' CORS origin is forbidden when credentials are enabled.")
-        if self.APP_ENV == "production" and (
-            "localhost" in self.APP_PUBLIC_URL.lower() or "127.0.0.1" in self.APP_PUBLIC_URL
-        ):
-            self.APP_PUBLIC_URL = self.PRODUCTION_APP_URL.rstrip("/")
+        if self.APP_ENV == "production":
+            if "localhost" in self.APP_PUBLIC_URL.lower() or "127.0.0.1" in self.APP_PUBLIC_URL:
+                self.APP_PUBLIC_URL = self.PRODUCTION_APP_URL.rstrip("/")
+            if "localhost" in self.FRONTEND_URL.lower() or "127.0.0.1" in self.FRONTEND_URL:
+                self.FRONTEND_URL = self.PRODUCTION_APP_URL.rstrip("/")
         return self
 
     @field_validator("API_V1_PREFIX")
@@ -250,12 +266,19 @@ class Settings(BaseSettings):
 
     @computed_field
     @property
+    def cashfree_configured(self) -> bool:
+        """Return True when Cashfree App ID and Secret Key are configured."""
+        return bool(self.CASHFREE_APP_ID and self.CASHFREE_SECRET_KEY)
+
+    @computed_field
+    @property
     def integration_readiness(self) -> dict[str, bool]:
         """Report whether integration credentials are configured (never leaks values)."""
         return {
             "supabase": self.supabase_configured,
             "cloudinary": self.cloudinary_configured,
             "resend": self.resend_configured,
+            "cashfree": self.cashfree_configured,
             "razorpay": bool(self.RAZORPAY_KEY_ID and self.RAZORPAY_KEY_SECRET),
             "gemini": bool(self.GEMINI_API_KEY),
         }

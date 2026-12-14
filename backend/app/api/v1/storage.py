@@ -66,6 +66,9 @@ async def upload_media_asset(
     destination_id: str | None = Form(default=None),
     district_id: str | None = Form(default=None),
     document_type: DocumentType = Form(default="registration"),
+    category_id: str | None = Form(default=None),
+    document_label: str | None = Form(default=None),
+    alt_text: str | None = Form(default=None),
 ) -> APIResponse[MediaAssetResponse]:
     """Validate permissions, file signature, and size, then upload to Cloudinary."""
     content = await file.read()
@@ -80,6 +83,9 @@ async def upload_media_asset(
         destination_id=destination_id,
         district_id=district_id,
         document_type=document_type,
+        category_id=category_id,
+        document_label=document_label,
+        alt_text=alt_text,
         request_id=getattr(request.state, "request_id", None),
     )
     return success_response(

@@ -32,6 +32,7 @@ def test_v1_health_endpoint(client: TestClient) -> None:
         "supabase": False,
         "cloudinary": False,
         "resend": False,
+        "cashfree": False,
         "razorpay": False,
         "gemini": False,
     }
@@ -100,6 +101,7 @@ def test_production_cors_supports_custom_and_vercel_origins_without_wildcards(
                 "https://oorunodi.online",
                 "https://www.oorunodi.online",
                 "https://oorunodi-preview.vercel.app",
+                "https://oorunodi-git-main-demo.vercel.app",
             ):
                 preflight = prod_client.options(
                     "/api/v1/auth/me",

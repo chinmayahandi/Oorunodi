@@ -135,7 +135,10 @@ export interface PublicServiceSummary {
   locality: string | null;
   primary_image_url: string | null;
   starting_price_paise: number | null;
+  discounted_price_paise?: number | null;
+  discount_percent?: number;
   pricing_unit: string | null;
+  availability_summary?: string | null;
   category_details: Record<string, unknown>;
 }
 
@@ -145,7 +148,48 @@ export interface PublicServicePricingItem {
   unit_type: string;
   currency: string;
   base_amount_paise: number;
+  discounted_amount_paise?: number | null;
+  discount_percent?: number;
+  min_participants?: number;
+  max_participants?: number | null;
   tax_rate_bps: number;
+}
+
+export interface PublicSeasonalPricingItem {
+  id: string;
+  season_name: string;
+  start_date: string;
+  end_date: string;
+  price_paise: number;
+  discounted_amount_paise?: number | null;
+  discount_percent: number;
+  priority: number;
+}
+
+export interface PublicServiceAvailabilitySummary {
+  availability_mode: string;
+  timezone: string;
+  available_weekdays: number[];
+  operating_start_time?: string | null;
+  operating_end_time?: string | null;
+  time_slots: Array<{
+    slot_label: string;
+    start_time: string;
+    end_time: string;
+    capacity: number;
+  }>;
+  default_capacity: number;
+  is_temporarily_unavailable: boolean;
+  unavailability_reason?: string | null;
+  blocked_dates: string[];
+  date_overrides: Array<{
+    available_date: string;
+    total_capacity: number;
+    is_blocked: boolean;
+    start_time?: string | null;
+    end_time?: string | null;
+    notes?: string | null;
+  }>;
 }
 
 export interface PublicReviewItem {
@@ -158,8 +202,13 @@ export interface PublicReviewItem {
 
 export interface PublicServiceDetail extends PublicServiceSummary {
   description: string | null;
+  location_label?: string | null;
+  included_items?: string[];
+  excluded_items?: string[];
   images: PublicImageItem[];
   pricing: PublicServicePricingItem[];
+  seasonal_pricing?: PublicSeasonalPricingItem[];
+  availability?: PublicServiceAvailabilitySummary | null;
   amenities: Array<{
     amenity_key: string;
     amenity_label: string;
@@ -168,14 +217,20 @@ export interface PublicServiceDetail extends PublicServiceSummary {
   reviews: PublicReviewItem[];
   related_services: PublicServiceSummary[];
   nearby_destinations: PublicDestinationSummary[];
-  booking_status_notice: string;
 }
 
 export interface PublicBusinessDetail extends PublicBusinessSummary {
+  ownership_type?: string | null;
   contact_email: string | null;
   contact_phone: string | null;
+  website_url?: string | null;
   latitude: number | null;
   longitude: number | null;
+  gallery_images?: PublicImageItem[];
+  approved_category_details?: Array<{
+    category_slug: string;
+    details: Record<string, unknown>;
+  }>;
   services: PublicServiceSummary[];
   reviews: PublicReviewItem[];
 }

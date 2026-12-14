@@ -30,7 +30,7 @@ export default async function InteractiveMapPage({
 
   const [markers, districtsData] = await Promise.all([
     getMapLocations(district || undefined),
-    getPublicDistricts({ page_size: 40, sort: "name" }),
+    getPublicDistricts({ page_size: 40, sort: "alpha_asc" }),
   ]);
 
   const districts = districtsData?.items ?? [];

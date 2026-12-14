@@ -12,12 +12,12 @@ import {
   MapPin,
   Mountain,
   Palette,
-  Star,
   Theater,
   Trees,
   UtensilsCrossed,
 } from "lucide-react";
 
+import { SaveToggleButton } from "@/components/public/SaveToggleButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,8 +50,8 @@ export function PublicDistrictCard({ district }: { district: PublicDistrictSumma
   const overview = district.overview;
 
   return (
-    <Card className="group flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-md">
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-forest to-deep-green">
+    <Card className="group flex h-full flex-col overflow-hidden border-[#E2E8F0] bg-white transition-all duration-150 hover:-translate-y-0.5 hover:border-[#126B45]/35 hover:shadow-md">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#064E3B]">
         {district.cover_image_url ? (
           <Image
             src={optimizeCloudinaryUrl(district.cover_image_url, 640) ?? district.cover_image_url}
@@ -127,8 +127,8 @@ export function PublicDestinationCard({
   const desc = destination.description;
 
   return (
-    <Card className="group flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-md">
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-deep-green to-coastal">
+    <Card className="group flex h-full flex-col overflow-hidden border-[#E2E8F0] bg-white transition-all duration-150 hover:-translate-y-0.5 hover:border-[#126B45]/35 hover:shadow-md">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#064E3B]">
         {destination.primary_image_url ? (
           <Image
             src={
@@ -159,6 +159,13 @@ export function PublicDestinationCard({
             </span>
           )}
         </div>
+        <div className="absolute top-3 right-3">
+          <SaveToggleButton
+            itemType="destination"
+            itemId={destination.id}
+            itemTitle={destination.name}
+          />
+        </div>
       </div>
 
       <CardHeader className="pb-2">
@@ -180,12 +187,12 @@ export function PublicDestinationCard({
       </CardContent>
 
       <CardFooter>
-        <span className="text-xs font-medium text-secondary-ink">
-          {destination.best_time_to_visit ? "Seasonal info verified" : "Karnataka"}
+        <span className="truncate text-xs font-medium text-[#64748B]">
+          {destination.best_time_to_visit || destination.district_name || "Karnataka"}
         </span>
         <Button variant="secondary" size="sm" asChild>
           <Link href={`/destinations/${destination.slug}`}>
-            Explore Destination
+            Explore
             <ArrowRight className="size-3.5" />
           </Link>
         </Button>
@@ -198,48 +205,55 @@ export function PublicCategoryCard({ category }: { category: PublicCategoryItem 
   const Icon = CATEGORY_ICONS[category.icon_name] ?? Compass;
 
   return (
-    <Card className="flex h-full flex-col justify-between transition-all duration-150 hover:border-forest/35 hover:shadow-md">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-forest/10 text-forest">
-            <Icon className="size-5" aria-hidden="true" />
-          </div>
-          <Badge variant={category.published_service_count > 0 ? "forest" : "neutral"}>
-            {category.published_service_count} listing
-            {category.published_service_count === 1 ? "" : "s"}
-          </Badge>
+    <Link
+      href={`/categories/${category.slug}`}
+      className="group flex h-full flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#126B45]/40 hover:shadow-md sm:p-4"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#126B45]/10 text-[#126B45] transition-colors group-hover:bg-[#126B45] group-hover:text-white sm:size-10">
+          <Icon className="size-4.5 sm:size-5" aria-hidden="true" />
         </div>
+        {category.published_service_count > 0 && (
+          <Badge variant="forest" className="text-[11px]">
+            {category.published_service_count}
+          </Badge>
+        )}
+      </div>
 
-        <h3 className="mt-4 text-base font-bold text-ink">{category.name}</h3>
-        <p className="mt-2 text-sm leading-relaxed text-secondary-ink">{category.description}</p>
-      </CardContent>
-      <CardFooter className="py-3.5">
-        <Link
-          href={`/categories/${category.slug}`}
-          className="inline-flex w-full items-center justify-between text-xs font-semibold text-forest hover:text-deep-green"
-        >
-          <span>Explore {category.name}</span>
-          <ArrowRight className="size-3.5" />
-        </Link>
-      </CardFooter>
-    </Card>
+      <div className="mt-2.5 space-y-1 sm:mt-3">
+        <h3 className="text-xs font-semibold text-[#172B24] group-hover:text-[#064E3B] sm:text-base">
+          {category.name}
+        </h3>
+        <p className="hidden line-clamp-2 text-xs leading-relaxed text-[#64748B] sm:block">
+          {category.description}
+        </p>
+      </div>
+    </Link>
   );
 }
 
 export function PublicBusinessCard({ business }: { business: PublicBusinessSummary }) {
   return (
-    <Card className="flex h-full flex-col overflow-hidden transition-all duration-150 hover:border-forest/35 hover:shadow-md">
-      <div className="relative aspect-[16/9] w-full bg-secondary">
-        {business.cover_image_url ? (
+    <Card className="group flex h-full flex-col overflow-hidden border-[#E2E8F0] bg-white transition-all duration-150 hover:-translate-y-0.5 hover:border-[#126B45]/35 hover:shadow-md">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+        {business.cover_image_url || business.profile_image_url ? (
           <Image
-            src={optimizeCloudinaryUrl(business.cover_image_url, 640) ?? business.cover_image_url}
+            src={
+              optimizeCloudinaryUrl(
+                business.cover_image_url ?? business.profile_image_url ?? "",
+                640
+              ) ??
+              business.cover_image_url ??
+              business.profile_image_url ??
+              ""
+            }
             alt={business.business_name}
             fill
             sizes="(max-width: 768px) 100vw, 33vw"
-            className="object-cover"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm font-semibold text-forest">
+          <div className="flex h-full items-center justify-center bg-[#EEF5F1] p-4 text-center text-sm font-semibold text-[#126B45]">
             {business.business_name}
           </div>
         )}
@@ -247,41 +261,37 @@ export function PublicBusinessCard({ business }: { business: PublicBusinessSumma
 
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
-          <CardTitle className="text-base">{business.business_name}</CardTitle>
-          <Badge variant="forest">
+          <CardTitle className="text-base font-semibold text-[#172B24]">
+            {business.business_name}
+          </CardTitle>
+          <Badge variant="forest" className="shrink-0">
             <BadgeCheck className="size-3" />
             Verified
           </Badge>
         </div>
-        <p className="text-xs text-secondary-ink">
+        <p className="inline-flex items-center gap-1 text-xs text-[#64748B]">
+          <MapPin className="size-3 text-[#126B45]" />
           {[business.locality, business.district_name].filter(Boolean).join(", ") || "Karnataka"}
         </p>
       </CardHeader>
 
       <CardContent className="flex-1 space-y-2.5">
         {business.description && (
-          <p className="line-clamp-2 text-sm text-secondary-ink">{business.description}</p>
+          <p className="line-clamp-2 text-sm text-[#64748B]">{business.description}</p>
         )}
         <div className="flex flex-wrap gap-1.5">
           {business.categories.map((slug) => (
             <Badge key={slug} variant="neutral" className="capitalize">
-              {slug.replace("-", " ")}
+              {slug.replace(/-/g, " ")}
             </Badge>
           ))}
         </div>
       </CardContent>
 
-      <CardFooter>
-        {business.average_rating !== null ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink">
-            <Star className="size-3.5 fill-gold text-gold" />
-            {business.average_rating} ({business.review_count})
-          </span>
-        ) : (
-          <span className="text-xs text-secondary-ink">Approved Partner</span>
-        )}
+      <CardFooter className="border-slate-100">
+        <span className="text-xs font-medium text-[#64748B]">Verified Partner</span>
         <Button variant="secondary" size="sm" asChild>
-          <Link href={`/businesses/${business.slug}`}>View Business</Link>
+          <Link href={`/businesses/${business.slug}`}>View Details</Link>
         </Button>
       </CardFooter>
     </Card>
@@ -305,6 +315,13 @@ export function PublicServiceCard({ service }: { service: PublicServiceSummary }
             {service.category_name ?? service.category_slug}
           </div>
         )}
+        <div className="absolute top-3 right-3">
+          <SaveToggleButton
+            itemType="service"
+            itemId={service.id}
+            itemTitle={service.title}
+          />
+        </div>
       </div>
 
       <CardHeader className="pb-2">
@@ -326,13 +343,28 @@ export function PublicServiceCard({ service }: { service: PublicServiceSummary }
         {service.summary && (
           <p className="line-clamp-2 text-sm text-secondary-ink">{service.summary}</p>
         )}
+        {service.availability_summary && (
+          <p className="text-xs font-medium text-[#64748B]">{service.availability_summary}</p>
+        )}
       </CardContent>
 
       <CardFooter>
         <div>
-          <p className="text-sm font-bold text-ink">
-            {formatPaiseToInr(service.starting_price_paise)}
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-sm font-bold text-[#126B45]">
+              {formatPaiseToInr(service.discounted_price_paise ?? service.starting_price_paise)}
+            </p>
+            {Boolean(service.discount_percent && service.discount_percent > 0) && (
+              <>
+                <span className="text-xs text-slate-400 line-through">
+                  {formatPaiseToInr(service.starting_price_paise)}
+                </span>
+                <Badge variant="gold" className="text-[10px]">
+                  {service.discount_percent}% OFF
+                </Badge>
+              </>
+            )}
+          </div>
           {service.pricing_unit && (
             <p className="text-[11px] text-secondary-ink">
               {service.pricing_unit.replace("_", " ")}

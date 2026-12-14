@@ -1,5 +1,6 @@
 """Application service orchestrating authorized media uploads and private document URLs."""
 
+import logging
 from typing import Any
 
 from fastapi import status
@@ -17,8 +18,11 @@ from app.integrations.cloudinary import (
 )
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.business_repository import BusinessRepository
+from app.repositories.public_repository import invalidate_public_cache
 from app.repositories.storage_repository import StorageRepository
 from app.repositories.user_repository import UserRepository
+
+logger = logging.getLogger("oorunodi.services.storage")
 
 
 class StorageService:
@@ -96,6 +100,9 @@ class StorageService:
         destination_id: str | None = None,
         district_id: str | None = None,
         document_type: DocumentType = "registration",
+        category_id: str | None = None,
+        document_label: str | None = None,
+        alt_text: str | None = None,
         request_id: str | None = None,
     ) -> dict[str, Any]:
         """Validate, authorize, upload to Cloudinary, and store metadata in Supabase."""
@@ -122,12 +129,18 @@ class StorageService:
             scope=scope,
         )
 
+        db_asset_scope = (
+            "service_image"
+            if scope in ("service_cover", "service_gallery")
+            else scope
+        )
+
         try:
             asset_record = self.storage_repo.insert_media_asset(
                 {
                     "owner_user_id": user.user_id,
                     "business_id": business_id,
-                    "asset_scope": scope,
+                    "asset_scope": db_asset_scope,
                     "cloudinary_asset_id": uploaded.asset_id,
                     "cloudinary_public_id": uploaded.public_id,
                     "resource_type": uploaded.resource_type,
@@ -139,28 +152,91 @@ class StorageService:
                     "original_filename": validated.sanitized_filename,
                     "folder_path": uploaded.folder_path,
                     "secure_url": uploaded.secure_url,
-                    "metadata": {"mime": validated.detected_mime},
+                    "metadata": {"mime": validated.detected_mime, "upload_scope": scope},
                     "reconciliation_status": "linked",
                 }
             )
 
             if scope == "business_document" and business_id:
-                self.storage_repo.insert_business_document(
-                    {
-                        "business_id": business_id,
-                        "uploaded_by": user.user_id,
-                        "document_type": document_type,
-                        "cloudinary_asset_id": uploaded.asset_id,
-                        "cloudinary_public_id": uploaded.public_id,
-                        "resource_type": uploaded.resource_type,
-                        "delivery_type": uploaded.delivery_type,
-                        "file_metadata": {
-                            "filename": validated.sanitized_filename,
-                            "mime": validated.detected_mime,
-                            "bytes": uploaded.bytes_size,
-                        },
-                    }
+                version_number = (
+                    self.storage_repo.next_document_version(
+                        business_id=business_id,
+                        document_type=document_type,
+                    )
+                    if hasattr(self.storage_repo, "next_document_version")
+                    else 1
                 )
+                doc_payload: dict[str, Any] = {
+                    "business_id": business_id,
+                    "uploaded_by": user.user_id,
+                    "document_type": document_type,
+                    "cloudinary_asset_id": uploaded.asset_id,
+                    "cloudinary_public_id": uploaded.public_id,
+                    "resource_type": uploaded.resource_type,
+                    "delivery_type": uploaded.delivery_type,
+                    "file_metadata": {
+                        "filename": validated.sanitized_filename,
+                        "mime": validated.detected_mime,
+                        "bytes": uploaded.bytes_size,
+                    },
+                }
+                if asset_record.get("id") and hasattr(self.storage_repo, "next_document_version"):
+                    doc_payload["media_asset_id"] = str(asset_record["id"])
+                    doc_payload["version_number"] = version_number
+                if category_id:
+                    doc_payload["category_id"] = category_id
+                if document_label:
+                    doc_payload["document_label"] = document_label.strip()[:120]
+                self.storage_repo.insert_business_document(doc_payload)
+            elif (
+                scope in ("business_profile", "business_cover", "business_gallery")
+                and business_id
+                and uploaded.secure_url
+                and hasattr(self.storage_repo, "sync_business_image")
+            ):
+                role_map = {
+                    "business_profile": "profile",
+                    "business_cover": "cover",
+                    "business_gallery": "gallery",
+                }
+                self.storage_repo.sync_business_image(
+                    business_id=business_id,
+                    image_role=role_map[scope],
+                    cloudinary_asset_id=uploaded.asset_id,
+                    cloudinary_public_id=uploaded.public_id,
+                    secure_url=uploaded.secure_url,
+                    alt_text=alt_text or validated.sanitized_filename,
+                )
+            elif (
+                scope in ("service_cover", "service_gallery", "service_image")
+                and service_id
+                and uploaded.secure_url
+                and hasattr(self.storage_repo, "sync_service_image")
+            ):
+                role = "cover" if scope == "service_cover" else "gallery"
+                self.storage_repo.sync_service_image(
+                    service_id=service_id,
+                    image_role=role,
+                    cloudinary_asset_id=uploaded.asset_id,
+                    cloudinary_public_id=uploaded.public_id,
+                    secure_url=uploaded.secure_url,
+                    alt_text=alt_text or validated.sanitized_filename,
+                )
+                invalidate_public_cache()
+            elif (
+                scope == "destination_image"
+                and destination_id
+                and uploaded.secure_url
+                and hasattr(self.storage_repo, "sync_destination_image")
+            ):
+                self.storage_repo.sync_destination_image(
+                    destination_id=destination_id,
+                    cloudinary_asset_id=uploaded.asset_id,
+                    cloudinary_public_id=uploaded.public_id,
+                    secure_url=uploaded.secure_url,
+                    alt_text=alt_text or validated.sanitized_filename,
+                )
+                invalidate_public_cache()
             elif scope == "user_profile" and uploaded.secure_url:
                 self.user_repo.update_avatar_reference(
                     user_id=user.user_id,
@@ -168,6 +244,12 @@ class StorageService:
                     avatar_public_id=uploaded.public_id,
                 )
         except Exception as exc:
+            logger.warning(
+                "Media metadata persistence failed for scope=%s (%s: %s)",
+                scope,
+                type(exc).__name__,
+                exc,
+            )
             # Reconcile only this newly uploaded unlinked asset; never delete existing assets
             reconcile_unlinked_upload(
                 public_id=uploaded.public_id,

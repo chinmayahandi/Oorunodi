@@ -62,11 +62,25 @@ function resolveDefaultAppUrl(): string {
     }
     return "https://oorunodi.online";
   }
+  if (
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
+    return window.location.origin;
+  }
   return "http://localhost:3000";
 }
 
 function resolveDefaultApiUrl(): string {
   if (process.env.VERCEL === "1" || process.env.NEXT_PUBLIC_VERCEL_URL) {
+    return "https://oorunodi.onrender.com/api/v1";
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
     return "https://oorunodi.onrender.com/api/v1";
   }
   return "http://localhost:8000/api/v1";
