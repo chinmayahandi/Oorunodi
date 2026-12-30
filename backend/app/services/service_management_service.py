@@ -20,6 +20,7 @@ from app.schemas.service import (
     ServiceAvailabilityUpdateRequest,
     ServiceCreateRequest,
     ServiceDetailOut,
+    ServiceImageManageRequest,
     ServicePricingTierInput,
     ServicePricingUpdateRequest,
     ServiceStatusActionRequest,
@@ -292,6 +293,8 @@ class ServiceManagementService:
                 "district_id": payload.district_id or biz.get("district_id"),
                 "locality": (payload.locality or biz.get("locality") or None),
                 "location_label": payload.location_label.strip() if payload.location_label else None,
+                "latitude": payload.latitude,
+                "longitude": payload.longitude,
                 "included_items": payload.included_items,
                 "excluded_items": payload.excluded_items,
             },
@@ -356,6 +359,10 @@ class ServiceManagementService:
             core_patch["locality"] = payload.locality.strip()
         if payload.location_label is not None:
             core_patch["location_label"] = payload.location_label.strip()
+        if payload.latitude is not None:
+            core_patch["latitude"] = payload.latitude
+        if payload.longitude is not None:
+            core_patch["longitude"] = payload.longitude
         if payload.included_items is not None:
             core_patch["included_items"] = payload.included_items
         if payload.excluded_items is not None:
@@ -451,6 +458,40 @@ class ServiceManagementService:
 
         slug = str(bundle["category_slug"])
         schedule_data, override_rows = self._serialize_availability(slug, payload)
+
+        # Prevent reducing inventory or blocking dates that conflict with active bookings/holds
+        reserved_rows = (
+            self.repo.list_reserved_date_rows(service_id)
+            if hasattr(self.repo, "list_reserved_date_rows")
+            else []
+        )
+        if reserved_rows:
+            override_by_date = {str(r["available_date"]): r for r in override_rows}
+            new_default_cap = int(schedule_data.get("default_capacity") or 0)
+            for rr in reserved_rows:
+                d_iso = str(rr["available_date"])
+                res_cap = int(rr.get("reserved_capacity") or 0)
+                ov = override_by_date.get(d_iso)
+                if ov:
+                    if ov.get("is_blocked"):
+                        raise AppException(
+                            message=f"Date {d_iso} already has {res_cap} active booking(s) or hold(s) and cannot be blocked.",
+                            code="INVENTORY_CONFLICT_WITH_BOOKINGS",
+                            status_code=status.HTTP_409_CONFLICT,
+                        )
+                    if int(ov.get("total_capacity") or 0) < res_cap:
+                        raise AppException(
+                            message=f"Capacity on {d_iso} cannot be reduced below {res_cap} active booking(s) or hold(s).",
+                            code="INVENTORY_CONFLICT_WITH_BOOKINGS",
+                            status_code=status.HTTP_409_CONFLICT,
+                        )
+                elif new_default_cap < res_cap:
+                    raise AppException(
+                        message=f"Default capacity ({new_default_cap}) conflicts with {res_cap} active reservation(s) on {d_iso}.",
+                        code="INVENTORY_CONFLICT_WITH_BOOKINGS",
+                        status_code=status.HTTP_409_CONFLICT,
+                    )
+
         self.repo.replace_service_availability(
             service_id=service_id,
             schedule_data=schedule_data,
@@ -463,6 +504,41 @@ class ServiceManagementService:
             actor_user_id=owner.user_id,
             actor_role="business_owner",
             event_type="service_availability_updated",
+            resource_type="services",
+            resource_id=service_id,
+            request_id=request_id,
+        )
+        updated = self.repo.get_service_bundle(service_id)
+        assert updated is not None
+        return ServiceDetailOut(**updated)
+
+    def manage_images(
+        self,
+        *,
+        owner: AuthenticatedUser,
+        service_id: str,
+        payload: ServiceImageManageRequest,
+        request_id: str | None = None,
+    ) -> ServiceDetailOut:
+        bundle = self._require_owned_bundle(owner_user_id=owner.user_id, service_id=service_id)
+        if bundle["publication_status"] == "archived":
+            raise AppException(
+                message="Restore archived service before editing photos.",
+                code="INVALID_EDIT_STATE",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        self.repo.manage_service_images(
+            service_id=service_id,
+            cover_image_id=payload.cover_image_id,
+            ordered_image_ids=payload.ordered_image_ids,
+            remove_image_id=payload.remove_image_id,
+        )
+        if bundle["publication_status"] == "published":
+            invalidate_public_cache()
+        self.audit.record_event(
+            actor_user_id=owner.user_id,
+            actor_role="business_owner",
+            event_type="service_images_updated",
             resource_type="services",
             resource_id=service_id,
             request_id=request_id,

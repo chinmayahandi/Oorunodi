@@ -94,3 +94,37 @@ export function resolveDashboardRoute(
   const primary = resolvePrimaryRole(roles);
   return primary ? `/${primary}` : "/unauthorized";
 }
+
+/**
+ * Resolve post-login destination strictly from backend-verified database roles.
+ * Tourist signs in -> public homepage '/' (or restores protected booking/service action).
+ * Business Owner -> '/business' dashboard.
+ * Administrator -> '/admin/login?mfa=pending' (or '/admin' when MFA is verified).
+ */
+export function resolvePostLoginRoute(
+  roles: readonly string[],
+  requestedNext?: string | null
+): string {
+  const primary = resolvePrimaryRole(roles);
+  if (!primary) return "/unauthorized?reason=missing_role";
+
+  if (primary === "admin") {
+    return "/admin/login?mfa=pending";
+  }
+
+  const safeNext = sanitizeRedirectPath(requestedNext, "");
+  if (primary === "business") {
+    if (safeNext.startsWith("/business")) return safeNext;
+    return "/business";
+  }
+
+  // Tourist: restore protected booking/service/tourist-subpages safely, otherwise land on homepage '/'
+  if (
+    safeNext.startsWith("/services/") ||
+    safeNext.startsWith("/trip-planner") ||
+    safeNext.startsWith("/tourist/")
+  ) {
+    return safeNext;
+  }
+  return "/";
+}

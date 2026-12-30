@@ -42,7 +42,7 @@ export function Toaster() {
             key={item.id}
             role="status"
             className={cn(
-              "flex items-start gap-3 rounded-xl border p-3.5 shadow-lg",
+              "oon-fade-up flex items-start gap-3 rounded-xl border p-3.5 shadow-lg transition-all duration-200",
               style.container
             )}
           >

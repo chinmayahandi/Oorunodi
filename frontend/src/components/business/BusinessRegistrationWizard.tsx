@@ -582,7 +582,7 @@ export function BusinessRegistrationWizard({
       </div>
 
       {/* Form Body */}
-      <div className="space-y-5 p-5 sm:p-6">
+      <div key={step} className="oon-step-enter space-y-5 p-5 sm:p-6">
         {isResubmit && business?.last_decision_reason && (
           <div className="flex items-start gap-2.5 rounded-lg border border-orange-200 bg-orange-50 p-3.5 text-xs text-slate-900">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-orange-600" />

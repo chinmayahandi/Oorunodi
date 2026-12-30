@@ -38,15 +38,15 @@ class IntegrationHealthResult:
 @lru_cache(maxsize=8)
 def _cached_client(url: str, key: str, timeout: float, _key_digest: str) -> Client:
     """Reuse persistent Supabase httpx client pools with HTTP/1.1 keepalive hygiene and connect retries."""
-    transport = httpx.HTTPTransport(retries=2)
+    transport = httpx.HTTPTransport(retries=1)
     http_client = httpx.Client(
         http2=False,
         transport=transport,
-        timeout=httpx.Timeout(connect=10.0, read=timeout, write=timeout, pool=10.0),
+        timeout=httpx.Timeout(connect=6.0, read=timeout, write=timeout, pool=6.0),
         limits=httpx.Limits(
             max_connections=40,
             max_keepalive_connections=15,
-            keepalive_expiry=15.0,
+            keepalive_expiry=5.0,
         ),
     )
     options = ClientOptions(
@@ -110,12 +110,12 @@ def get_user_supabase_client(access_token: str, settings: Settings | None = None
 
     http_client = httpx.Client(
         http2=False,
-        transport=httpx.HTTPTransport(retries=2),
+        transport=httpx.HTTPTransport(retries=1),
         timeout=httpx.Timeout(
-            connect=10.0,
+            connect=6.0,
             read=float(cfg.DB_TIMEOUT_SECONDS),
             write=float(cfg.DB_TIMEOUT_SECONDS),
-            pool=10.0,
+            pool=6.0,
         ),
     )
     options = ClientOptions(

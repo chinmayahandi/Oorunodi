@@ -76,6 +76,10 @@ REQUIRED_TABLES = [
     "simulated_settlements",
     "financial_ledger",
     "financial_audit_logs",
+    "review_responses",
+    "review_moderation_logs",
+    "saved_itineraries",
+    "ai_usage_logs",
 ]
 
 

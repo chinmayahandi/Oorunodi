@@ -69,24 +69,21 @@ function renderWithProviders(ui: React.ReactElement) {
 }
 
 describe("OoruNodi Navigation & Layout Components", () => {
-  it("renders English-only public navbar with Home, Explore, Destinations, Services (8 categories), Local Businesses, and auth controls", () => {
+  it("renders approved public navbar with Home, Explore, Trips, Account, and Login controls", () => {
     renderWithProviders(<Navbar />);
 
     expect(screen.getByText("OoruNodi")).toBeInTheDocument();
-    expect(screen.getByText("Home")).toBeInTheDocument();
-    expect(screen.getByText("Explore")).toBeInTheDocument();
-    expect(screen.getByText("Destinations")).toBeInTheDocument();
-    expect(screen.getByText("Local Businesses")).toBeInTheDocument();
-    expect(screen.getByText("Register Business")).toBeInTheDocument();
-    expect(screen.getByText("Sign In")).toBeInTheDocument();
+    expect(screen.getByText("KARNATAKA LOCAL TOURISM MARKETPLACE")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Home$/i })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: /^Explore$/i })).toHaveAttribute("href", "/explore");
+    expect(screen.getByRole("link", { name: /^Trips$/i })).toHaveAttribute(
+      "href",
+      "/login?next=%2Ftourist%2Fbookings"
+    );
+    expect(screen.getByRole("link", { name: /^Account$/i })).toHaveAttribute("href", "/login");
+    expect(screen.getAllByRole("link", { name: /^Login$/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByLabelText(/switch language/i)).not.toBeInTheDocument();
     expect(screen.queryByText("ಮುಖಪುಟ")).not.toBeInTheDocument();
-
-    const servicesBtn = screen.getByRole("button", { name: /services/i });
-    fireEvent.click(servicesBtn);
-    for (const cat of SERVICE_CATEGORIES) {
-      expect(screen.getByText(cat.name)).toBeInTheDocument();
-    }
   });
 
   it("renders footer with branding, categories, and copyright", () => {
@@ -476,7 +473,7 @@ describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
     expect(screen.getByDisplayValue("Heritage Homestay")).toBeInTheDocument();
   });
 
-  it("renders fixed 5-item MobileBottomNav with accessible links and auth return paths", () => {
+  it("renders fixed 4-item MobileBottomNav matching the approved reference links", () => {
     renderWithProviders(<MobileBottomNav />);
     const nav = screen.getByRole("navigation", { name: /mobile bottom navigation/i });
     expect(nav).toBeInTheDocument();
@@ -486,14 +483,8 @@ describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
       "href",
       "/login?next=%2Ftourist%2Fbookings"
     );
-    expect(screen.getByRole("link", { name: /^Saved$/i })).toHaveAttribute(
-      "href",
-      "/login?next=%2Ftourist%2Fsaved"
-    );
-    expect(screen.getByRole("link", { name: /^Account$/i })).toHaveAttribute(
-      "href",
-      "/login?next=%2Ftourist"
-    );
+    expect(screen.getByRole("link", { name: /^Account$/i })).toHaveAttribute("href", "/login");
+    expect(screen.queryByRole("link", { name: /^Saved$/i })).not.toBeInTheDocument();
   });
 
   it("opens mobile FilterDrawer dialog when filter trigger is clicked", () => {
@@ -507,42 +498,30 @@ describe("OoruNodi Phase 3 Public Tourism Components & Helpers", () => {
     expect(screen.getByRole("dialog", { name: /filter options/i })).toBeInTheDocument();
   });
 
-  it("renders role-based LoginPage and switches Tourist, Business Owner, and Administrator views dynamically", () => {
+  it("renders unified LoginPage without role selector buttons and preserves validation, password toggle, and links", () => {
     renderWithProviders(<LoginPage />);
 
-    expect(screen.getByText("Discover more. Experience local.")).toBeInTheDocument();
-    expect(screen.getByText("Discover Karnataka. Support Local.")).toBeInTheDocument();
-
-    // Default Tourist portal
-    expect(screen.getByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Sign In$/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Create a tourist account" })).toHaveAttribute(
-      "href",
-      "/register/tourist"
-    );
-
-    // Switch to Business Owner portal
-    fireEvent.click(screen.getByRole("tab", { name: "Business Owner" }));
-    expect(
-      screen.getByRole("heading", { name: "Welcome to OoruNodi Business." })
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign in to Business Portal" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Create a business owner account" })).toHaveAttribute(
-      "href",
-      "/register/business"
-    );
-
-    // Switch to Administrator portal (no public admin registration)
-    fireEvent.click(screen.getByRole("tab", { name: "Administrator" }));
-    expect(screen.getByRole("heading", { name: "Administrator Sign In" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Secure Admin Sign In" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /create.*admin/i })).not.toBeInTheDocument();
-
-    // Password toggle and forgot-password link remain intact
+    expect(screen.getByText("KARNATAKA LOCAL TOURISM MARKETPLACE")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Sign in$/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute(
       "href",
       "/forgot-password"
     );
+    expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
+      "href",
+      "/register"
+    );
+
+    // Role selector tabs/buttons must be completely removed
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Tourist/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Business Owner/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Administrator/i })).not.toBeInTheDocument();
+
+    // Password toggle works cleanly
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
     expect(screen.getByPlaceholderText("Enter your password")).toHaveAttribute("type", "text");
 

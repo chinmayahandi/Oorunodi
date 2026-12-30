@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.business import BusinessSummary, OwnerNotificationRecord
 
@@ -160,6 +160,108 @@ class AdminDestinationUpdateRequest(BaseModel):
     tourism_types: list[str] | None = Field(default=None, max_length=8)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    publication_status: Literal["draft", "published", "archived"] | None = None
+    is_featured: bool | None = None
+
+
+class AdminAttractionItem(BaseModel):
+    """Tourist attraction catalog record linked to a destination and district."""
+
+    id: str
+    slug: str
+    destination_id: str
+    destination_name: str | None = None
+    district_id: str
+    district_name: str | None = None
+    name: str
+    attraction_type: str = "landmark"
+    summary: str | None = None
+    description: str = ""
+    visiting_hours: str | None = None
+    entry_fees: str | None = None
+    estimated_visit_minutes: int | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    image_url: str | None = None
+    cloudinary_public_id: str | None = None
+    accessibility_info: str | None = None
+    visitor_tips: str | None = None
+    publication_status: Literal["draft", "published", "archived"] = "published"
+    is_featured: bool = False
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _coerce_description(cls, value: Any) -> str:
+        return "" if value is None else str(value)
+
+    @field_validator("attraction_type", mode="before")
+    @classmethod
+    def _coerce_attraction_type(cls, value: Any) -> str:
+        return str(value).strip() if value else "landmark"
+
+    @field_validator("visitor_tips", mode="before")
+    @classmethod
+    def _coerce_visitor_tips(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, (list, tuple)):
+            cleaned = [str(item).strip() for item in value if str(item).strip()]
+            return "\n".join(cleaned) if cleaned else None
+        text = str(value).strip()
+        return text or None
+
+
+class PaginatedAdminAttractionResponse(BaseModel):
+    """Paginated tourist attractions list for admin catalog management."""
+
+    items: list[AdminAttractionItem] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 20
+    total_pages: int = 1
+
+
+class AdminAttractionCreateRequest(BaseModel):
+    """Create a tourist attraction under an existing Karnataka destination."""
+
+    destination_id: str
+    name: str = Field(..., min_length=2, max_length=160)
+    slug: str | None = Field(default=None, min_length=2, max_length=180)
+    attraction_type: str = Field(default="landmark", min_length=2, max_length=60)
+    summary: str | None = Field(default=None, max_length=500)
+    description: str = Field(..., min_length=10, max_length=4000)
+    visiting_hours: str | None = Field(default=None, max_length=200)
+    entry_fees: str | None = Field(default=None, max_length=200)
+    estimated_visit_minutes: int | None = Field(default=90, ge=15, le=720)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    image_url: str | None = Field(default=None, max_length=1000)
+    cloudinary_public_id: str | None = Field(default=None, max_length=400)
+    accessibility_info: str | None = Field(default=None, max_length=1000)
+    visitor_tips: str | None = Field(default=None, max_length=1500)
+    publication_status: Literal["draft", "published", "archived"] = "published"
+    is_featured: bool = False
+
+
+class AdminAttractionUpdateRequest(BaseModel):
+    """Update or publish/archive a tourist attraction."""
+
+    destination_id: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    attraction_type: str | None = Field(default=None, min_length=2, max_length=60)
+    summary: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, min_length=10, max_length=4000)
+    visiting_hours: str | None = Field(default=None, max_length=200)
+    entry_fees: str | None = Field(default=None, max_length=200)
+    estimated_visit_minutes: int | None = Field(default=None, ge=15, le=720)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    image_url: str | None = Field(default=None, max_length=1000)
+    cloudinary_public_id: str | None = Field(default=None, max_length=400)
+    accessibility_info: str | None = Field(default=None, max_length=1000)
+    visitor_tips: str | None = Field(default=None, max_length=1500)
     publication_status: Literal["draft", "published", "archived"] | None = None
     is_featured: bool | None = None
 

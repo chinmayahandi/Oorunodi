@@ -238,6 +238,7 @@ class BookingQuoteResponse(BaseModel):
     platform_commission_paise: int
     business_earnings_paise: int
     commission_source: Literal["global", "category", "business"]
+    nightly_breakdown: list[dict[str, Any]] = Field(default_factory=list)
     cancellation_policy: dict[str, Any] = Field(default_factory=dict)
     is_test_mode: bool = True
 
@@ -349,7 +350,10 @@ class BookingDetailOut(BaseModel):
     service_id: str
     service_title: str | None = None
     service_slug: str | None = None
+    service_image_url: str | None = None
+    destination_label: str | None = None
     category_slug: str | None = None
+    confirmation_email_sent: bool = False
     status: str
     currency: str
     quantity: int
@@ -517,6 +521,10 @@ class ServiceDateAvailabilityOut(BaseModel):
     total_capacity: int = 0
     reserved_capacity: int = 0
     remaining_capacity: int = 0
+    unit_price_paise: int | None = None
+    base_price_paise: int | None = None
+    discount_percent: int = 0
+    season_name: str | None = None
     slots: list[ServiceSlotAvailabilityOut] = Field(default_factory=list)
     confirmed_bookings_count: int = 0
 
@@ -527,6 +535,10 @@ class ServiceAvailabilityCalendarResponse(BaseModel):
     is_temporarily_unavailable: bool = False
     unavailability_reason: str | None = None
     max_bookable_quantity: int = 1
+    start_date: date | None = None
+    end_date: date | None = None
+    booking_window_days: int = 180
+    currency: str = "INR"
     days: list[ServiceDateAvailabilityOut] = Field(default_factory=list)
 
 

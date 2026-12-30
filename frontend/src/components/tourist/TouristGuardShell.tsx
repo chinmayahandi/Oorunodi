@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingScreen } from "@/components/common/LoadingScreen";
@@ -29,14 +29,18 @@ export function TouristGuardShell({
   children: (ctx: TouristSessionContextValue) => React.ReactNode;
 }) {
   const router = useRouter();
-  const { status, session, profile, accessToken, error, transientError, refreshProfile } = useAuth();
+  const pathname = usePathname();
+  const { status, session, profile, accessToken, error, transientError, isSigningOut, refreshProfile } =
+    useAuth();
 
   useEffect(() => {
+    if (isSigningOut) return;
     if (status === "unauthenticated" || status === "unconfigured") {
       if (transientError && session) {
         return;
       }
-      router.replace("/login?reason=auth_required&next=/tourist");
+      const nextTarget = pathname?.startsWith("/tourist") ? pathname : "/tourist";
+      router.replace(`/login?reason=auth_required&next=${encodeURIComponent(nextTarget)}`);
       return;
     }
     if (status === "authenticated" && profile) {
@@ -53,7 +57,7 @@ export function TouristGuardShell({
         router.replace("/unauthorized");
       }
     }
-  }, [status, session, profile, transientError, router]);
+  }, [status, session, profile, transientError, isSigningOut, router, pathname]);
 
   if (transientError && session && !profile) {
     return (

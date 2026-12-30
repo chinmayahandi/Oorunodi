@@ -49,7 +49,7 @@ class StorageService:
     ) -> None:
         is_verified_admin = user.has_role("admin") and user.has_mfa
 
-        if scope == "user_profile":
+        if scope in ("user_profile", "review_image"):
             return
 
         if scope == "destination_image":
@@ -114,6 +114,23 @@ class StorageService:
             content=content,
             scope=scope,
         )
+        if scope == "destination_image" and destination_id and not district_id:
+            try:
+                rows = (
+                    self.storage_repo._service()
+                    .table("destinations")
+                    .select("district_id")
+                    .eq("id", destination_id)
+                    .limit(1)
+                    .execute()
+                    .data
+                    or []
+                )
+                if rows and rows[0].get("district_id"):
+                    district_id = str(rows[0]["district_id"])
+            except Exception:
+                pass
+
         folder_path = build_cloudinary_folder(
             scope=scope,
             user_id=user.user_id,

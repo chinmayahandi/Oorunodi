@@ -305,6 +305,48 @@ class ServiceRepository:
             s_payload = [{"service_id": service_id, **r} for r in seasonal_rows]
             client.table("service_seasonal_pricing").insert(s_payload).execute()
 
+    def list_reserved_date_rows(self, service_id: str) -> list[dict[str, Any]]:
+        """Return dates that currently hold active reserved capacity for overbooking protection."""
+        return (
+            self._service()
+            .table("service_availability")
+            .select("id, available_date, total_capacity, reserved_capacity, is_blocked")
+            .eq("service_id", service_id)
+            .gt("reserved_capacity", 0)
+            .execute()
+            .data
+            or []
+        )
+
+    def manage_service_images(
+        self,
+        *,
+        service_id: str,
+        cover_image_id: str | None = None,
+        ordered_image_ids: list[str] | None = None,
+        remove_image_id: str | None = None,
+    ) -> None:
+        """Reorder photos, select cover photo, or deactivate an unused image cleanly."""
+        client = self._service()
+        if remove_image_id:
+            client.table("service_images").update({"is_active": False, "is_primary": False}).eq(
+                "id", remove_image_id
+            ).eq("service_id", service_id).execute()
+
+        if cover_image_id:
+            client.table("service_images").update(
+                {"is_primary": False, "image_role": "gallery"}
+            ).eq("service_id", service_id).eq("is_active", True).execute()
+            client.table("service_images").update(
+                {"is_primary": True, "image_role": "cover", "sort_order": 0}
+            ).eq("id", cover_image_id).eq("service_id", service_id).eq("is_active", True).execute()
+
+        if ordered_image_ids:
+            for idx, img_id in enumerate(ordered_image_ids):
+                client.table("service_images").update({"sort_order": idx}).eq(
+                    "id", img_id
+                ).eq("service_id", service_id).eq("is_active", True).execute()
+
     def replace_service_availability(
         self,
         *,
@@ -318,24 +360,40 @@ class ServiceRepository:
             on_conflict="service_id",
         ).execute()
 
+        existing_all = (
+            client.table("service_availability")
+            .select("id, available_date, reserved_capacity")
+            .eq("service_id", service_id)
+            .execute()
+            .data
+            or []
+        )
+        reserved_by_date = {
+            str(r["available_date"]): int(r.get("reserved_capacity") or 0) for r in existing_all
+        }
+
         if override_rows:
+            keep_dates = {str(r["available_date"]) for r in override_rows}
             for row in override_rows:
+                d_iso = str(row["available_date"])
                 client.table("service_availability").upsert(
-                    {"service_id": service_id, **row},
+                    {
+                        "service_id": service_id,
+                        **row,
+                        "reserved_capacity": reserved_by_date.get(d_iso, 0),
+                    },
                     on_conflict="service_id,available_date",
                 ).execute()
-        else:
-            # Remove future unreserved overrides only when explicit empty list is saved on update
-            existing = (
-                client.table("service_availability")
-                .select("id, reserved_capacity")
-                .eq("service_id", service_id)
-                .execute()
-                .data
-                or []
-            )
             removable_ids = [
-                str(r["id"]) for r in existing if int(r.get("reserved_capacity") or 0) == 0
+                str(r["id"])
+                for r in existing_all
+                if str(r["available_date"]) not in keep_dates and int(r.get("reserved_capacity") or 0) == 0
+            ]
+            if removable_ids:
+                client.table("service_availability").delete().in_("id", removable_ids).execute()
+        else:
+            removable_ids = [
+                str(r["id"]) for r in existing_all if int(r.get("reserved_capacity") or 0) == 0
             ]
             if removable_ids:
                 client.table("service_availability").delete().in_("id", removable_ids).execute()
@@ -620,6 +678,8 @@ class ServiceRepository:
             "district_name": dist_name,
             "locality": svc.get("locality") or biz.get("locality"),
             "location_label": svc.get("location_label"),
+            "latitude": float(svc["latitude"]) if svc.get("latitude") is not None else None,
+            "longitude": float(svc["longitude"]) if svc.get("longitude") is not None else None,
             "included_items": list(svc.get("included_items") or []),
             "excluded_items": list(svc.get("excluded_items") or []),
             "publication_status": str(svc["publication_status"]),
@@ -747,7 +807,7 @@ class ServiceRepository:
             client.table("services")
             .select(
                 "id, business_id, category_id, category_slug, title, slug, summary, "
-                "district_id, locality, publication_status, is_active, moderation_reason, created_at, updated_at",
+                "district_id, locality, latitude, longitude, publication_status, is_active, moderation_reason, created_at, updated_at",
                 count="exact",
             )
             .is_("deleted_at", "null")
@@ -907,6 +967,8 @@ class ServiceRepository:
                     "summary": r.get("summary"),
                     "district_name": dist_map.get(did),
                     "locality": r.get("locality") or biz.get("locality"),
+                    "latitude": float(r["latitude"]) if r.get("latitude") is not None else None,
+                    "longitude": float(r["longitude"]) if r.get("longitude") is not None else None,
                     "publication_status": str(r["publication_status"]),
                     "is_active": bool(r.get("is_active", True)),
                     "primary_image_url": img_by_svc.get(sid),

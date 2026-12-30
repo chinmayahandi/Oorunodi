@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BadgeCheck, ExternalLink, Mail, MapPin, Phone, Star } from "lucide-react";
+import { BadgeCheck, ExternalLink, Mail, MapPin, Phone } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
 import { PublicServiceCard } from "@/components/public/TourismCards";
 import { TourismMapWrapper } from "@/components/public/TourismMapWrapper";
+import { ReviewsSection } from "@/components/reviews/ReviewsSection";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card, CardContent } from "@/components/ui/card";
@@ -225,25 +226,13 @@ export default async function BusinessDetailPage({
           </section>
         )}
 
-        {business.reviews.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="font-display text-2xl font-bold text-ink">Published Reviews</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {business.reviews.map((rv) => (
-                <Card key={rv.id}>
-                  <CardContent className="space-y-1.5 p-5">
-                    <span className="inline-flex items-center gap-1 text-sm font-bold text-ink">
-                      <Star className="size-4 fill-gold text-gold" />
-                      {rv.rating}/5
-                    </span>
-                    {rv.title && <p className="text-sm font-semibold text-ink">{rv.title}</p>}
-                    {rv.comment && <p className="text-sm text-secondary-ink">{rv.comment}</p>}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </section>
-        )}
+        <ReviewsSection
+          entityType="business"
+          entityId={business.id}
+          initialReviews={business.reviews}
+          initialAverage={business.average_rating}
+          initialCount={business.review_count}
+        />
 
         <div className="border-t border-border pt-4">
           <Link href="/businesses" className="text-sm font-semibold text-forest hover:underline">

@@ -108,6 +108,40 @@ class PublicImageItem(BaseModel):
     is_primary: bool = False
 
 
+class PublicAttractionSummary(BaseModel):
+    """Published tourist attraction nested inside a destination and district."""
+
+    id: str
+    destination_id: str
+    destination_name: str | None = None
+    destination_slug: str | None = None
+    district_id: str
+    district_name: str | None = None
+    district_slug: str | None = None
+    slug: str
+    name: str
+    summary: str | None = None
+    attraction_type: str = "landmark"
+    visiting_hours: str | None = None
+    entry_fees: str | None = None
+    estimated_visit_minutes: int = 90
+    latitude: float | None = None
+    longitude: float | None = None
+    image_url: str | None = None
+    is_featured: bool = False
+
+
+class PublicNearbyServiceItem(BaseModel):
+    """Verified service matched automatically by district, destination coverage, coordinates, and availability."""
+
+    service: "PublicServiceSummary"
+    match_reason: str
+    distance_km: float | None = None
+    is_available_for_dates: bool = True
+    remaining_capacity: int | None = None
+    quoted_price_paise: int | None = None
+
+
 class PublicDestinationDetail(PublicDestinationSummary):
     """Detailed destination view with verified facts only."""
 
@@ -116,6 +150,7 @@ class PublicDestinationDetail(PublicDestinationSummary):
     cultural_info: str | None = None
     cultural_info_kn: str | None = None
     main_attractions: list[str] = Field(default_factory=list)
+    attractions: list[PublicAttractionSummary] = Field(default_factory=list)
     visiting_hours: str | None = None
     entry_fees: str | None = None
     accessibility_info: str | None = None
@@ -124,6 +159,24 @@ class PublicDestinationDetail(PublicDestinationSummary):
     images: list[PublicImageItem] = Field(default_factory=list)
     nearby_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
     nearby_businesses: list["PublicBusinessSummary"] = Field(default_factory=list)
+    nearby_service_items: list[PublicNearbyServiceItem] = Field(default_factory=list)
+    nearby_services_by_category: dict[str, list[PublicNearbyServiceItem]] = Field(
+        default_factory=dict
+    )
+
+
+class PublicAttractionDetail(PublicAttractionSummary):
+    """Detailed verified tourist attraction view with nearby discovery and related services."""
+
+    description: str | None = None
+    accessibility_info: str | None = None
+    visitor_tips: list[str] = Field(default_factory=list)
+    nearby_attractions: list[PublicAttractionSummary] = Field(default_factory=list)
+    nearby_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
+    nearby_service_items: list[PublicNearbyServiceItem] = Field(default_factory=list)
+    nearby_services_by_category: dict[str, list[PublicNearbyServiceItem]] = Field(
+        default_factory=dict
+    )
 
 
 class PublicCategoryItem(BaseModel):
@@ -181,6 +234,10 @@ class PublicServiceSummary(BaseModel):
     discount_percent: int = 0
     pricing_unit: str | None = None
     availability_summary: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    average_rating: float | None = None
+    review_count: int = 0
     category_details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -235,6 +292,12 @@ class PublicReviewItem(BaseModel):
     rating: int
     title: str | None = None
     comment: str | None = None
+    reviewer_name: str | None = None
+    booking_ref: str | None = None
+    is_sandbox_booking: bool = True
+    images: list[PublicImageItem] = Field(default_factory=list)
+    business_response: str | None = None
+    business_responded_at: datetime | None = None
     created_at: datetime
 
 
@@ -243,6 +306,11 @@ class PublicServiceDetail(PublicServiceSummary):
 
     description: str | None = None
     location_label: str | None = None
+    business_phone: str | None = None
+    business_email: str | None = None
+    operating_hours_label: str | None = None
+    cancellation_policy_summary: str | None = None
+    booking_window_days: int = 90
     included_items: list[str] = Field(default_factory=list)
     excluded_items: list[str] = Field(default_factory=list)
     images: list[PublicImageItem] = Field(default_factory=list)
@@ -325,6 +393,7 @@ class PublicDistrictDetail(PublicDistrictSummary):
     source_reference: str | None = None
     taluks: list[PublicTalukItem] = Field(default_factory=list)
     destinations: list[PublicDestinationSummary] = Field(default_factory=list)
+    attractions: list[PublicAttractionSummary] = Field(default_factory=list)
     businesses: list[PublicBusinessSummary] = Field(default_factory=list)
     culture_highlights: list[PublicCultureItem] = Field(default_factory=list)
     events: list[PublicEventItem] = Field(default_factory=list)
@@ -341,7 +410,7 @@ class PublicCategoryDetail(BaseModel):
 class PublicSearchResultItem(BaseModel):
     """Unified public search hit."""
 
-    entity_type: Literal["district", "destination", "service", "business", "culture", "event"]
+    entity_type: Literal["district", "destination", "attraction", "service", "business", "culture", "event"]
     id: str
     slug: str
     title: str
@@ -356,7 +425,7 @@ class PublicSearchResultItem(BaseModel):
 class PublicSearchSuggestion(BaseModel):
     """Autocomplete suggestion item."""
 
-    entity_type: Literal["district", "destination", "service", "business", "culture", "event"]
+    entity_type: Literal["district", "destination", "attraction", "service", "business", "culture", "event"]
     label: str
     label_kn: str | None = None
     href: str
@@ -364,9 +433,9 @@ class PublicSearchSuggestion(BaseModel):
 
 
 class PublicMapMarker(BaseModel):
-    """Verified map coordinate marker for destinations or approved businesses."""
+    """Verified map coordinate marker for destinations, approved businesses, or published services."""
 
-    marker_type: Literal["destination", "business"]
+    marker_type: Literal["destination", "attraction", "business", "service"]
     id: str
     slug: str
     title: str
@@ -376,7 +445,21 @@ class PublicMapMarker(BaseModel):
     category: str | None = None
     latitude: float
     longitude: float
+    starting_price_paise: int | None = None
+    average_rating: float | None = None
+    review_count: int = 0
+    location_verified: bool = False
     href: str
+
+
+class SmartRecommendationsResponse(BaseModel):
+    """Database-grounded personalized and general travel recommendations."""
+
+    recommended_for_you: list[PublicServiceSummary] = Field(default_factory=list)
+    explore_nearby: list[PublicServiceSummary] = Field(default_factory=list)
+    similar_experiences: list[PublicServiceSummary] = Field(default_factory=list)
+    popular_destinations: list[PublicDestinationSummary] = Field(default_factory=list)
+    based_on: list[str] = Field(default_factory=list)
 
 
 class PublicHomeData(BaseModel):

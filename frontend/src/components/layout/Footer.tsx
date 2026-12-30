@@ -11,7 +11,7 @@ export function Footer() {
 
   return (
     <footer className="border-t border-[#E2E8F0] bg-[#064E3B] text-white">
-      <Container className="pt-10 pb-24 sm:pt-12 lg:pb-12">
+      <Container size="wide" className="pt-10 pb-24 sm:pt-12 lg:pb-12">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand Summary */}
           <div className="space-y-4 lg:col-span-4">

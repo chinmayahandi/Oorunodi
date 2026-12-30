@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
+import { BusinessPortalShell } from "@/components/business/BusinessPortalShell";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingScreen } from "@/components/common/LoadingScreen";
-import { DashboardShell } from "@/components/layout/DashboardShell";
 import { useAuth } from "@/hooks/use-auth";
 import { resolvePrimaryRole } from "@/lib/auth-validation";
 import type { UserProfile } from "@/types/api";
@@ -29,14 +29,18 @@ export function BusinessGuardShell({
   children: (ctx: BusinessSessionContextValue) => React.ReactNode;
 }) {
   const router = useRouter();
-  const { status, session, profile, accessToken, error, transientError, refreshProfile } = useAuth();
+  const pathname = usePathname();
+  const { status, session, profile, accessToken, error, transientError, isSigningOut, refreshProfile } =
+    useAuth();
 
   useEffect(() => {
+    if (isSigningOut) return;
     if (status === "unauthenticated" || status === "unconfigured") {
       if (transientError && session) {
         return;
       }
-      router.replace("/login?reason=auth_required&next=/business");
+      const nextTarget = pathname?.startsWith("/business") ? pathname : "/business";
+      router.replace(`/login?reason=auth_required&next=${encodeURIComponent(nextTarget)}`);
       return;
     }
     if (status === "authenticated" && profile) {
@@ -53,11 +57,11 @@ export function BusinessGuardShell({
         router.replace("/unauthorized");
       }
     }
-  }, [status, session, profile, transientError, router]);
+  }, [status, session, profile, transientError, isSigningOut, router, pathname]);
 
   if (transientError && session && !profile) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAF9] p-4">
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF7F0] p-4">
         <div className="w-full max-w-md">
           <ErrorState
             title="Unable to verify your session"
@@ -82,13 +86,12 @@ export function BusinessGuardShell({
   }
 
   return (
-    <DashboardShell
-      role="business"
+    <BusinessPortalShell
       breadcrumbs={breadcrumbs}
       unreadCount={unreadCount}
       headerActions={headerActions}
     >
       {children({ accessToken, profile, refreshProfile })}
-    </DashboardShell>
+    </BusinessPortalShell>
   );
 }

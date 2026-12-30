@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -7,19 +6,23 @@ import {
   Calendar,
   Check,
   Clock,
+  ExternalLink,
   MapPin,
   ShieldCheck,
-  Star,
+  Sparkles,
   X,
 } from "lucide-react";
 
-import { ServiceBookingForm } from "@/components/booking/ServiceBookingForm";
 import { Container } from "@/components/common/Container";
+import { SaveToggleButton } from "@/components/public/SaveToggleButton";
+import { ServiceActionSidebar } from "@/components/public/ServiceActionSidebar";
+import { ServicePhotoGallery } from "@/components/public/ServicePhotoGallery";
 import {
   PublicDestinationCard,
   PublicServiceCard,
 } from "@/components/public/TourismCards";
-import { SaveToggleButton } from "@/components/public/SaveToggleButton";
+import { TourismMapWrapper } from "@/components/public/TourismMapWrapper";
+import { ReviewsSection } from "@/components/reviews/ReviewsSection";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CATEGORY_EXPERIENCE_MAP } from "@/constants/category-filters";
 import { formatPaiseToInr } from "@/lib/i18n";
 import { getPublicServiceDetail } from "@/services/public.service";
+import type { PublicMapMarker } from "@/types/public";
 
 export const revalidate = 180;
 
@@ -64,24 +68,69 @@ export default async function ServiceDetailPage({
   }
 
   const labelsMap = CATEGORY_EXPERIENCE_MAP[service.category_slug]?.detailLabels ?? {};
+  const locationText =
+    [service.location_label, service.locality, service.district_name].filter(Boolean).join(", ") ||
+    "Karnataka";
+
+  const hasCoordinates =
+    service.latitude !== null &&
+    service.latitude !== undefined &&
+    service.longitude !== null &&
+    service.longitude !== undefined;
+
+  const mapMarkers: PublicMapMarker[] = hasCoordinates
+    ? [
+        {
+          marker_type: "service",
+          id: service.id,
+          slug: service.slug,
+          title: service.title,
+          title_kn: service.title_kn,
+          district_name: service.district_name,
+          district_slug: service.district_slug,
+          category: service.category_name ?? service.category_slug,
+          latitude: service.latitude!,
+          longitude: service.longitude!,
+          starting_price_paise: service.starting_price_paise,
+          average_rating: service.average_rating,
+          review_count: service.review_count,
+          href: `/services/${service.slug}`,
+        },
+      ]
+    : [];
+
+  const directionsHref = hasCoordinates
+    ? `https://www.google.com/maps/search/?api=1&query=${service.latitude},${service.longitude}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${service.title} ${locationText}`
+      )}`;
 
   return (
-    <div className="py-10 sm:py-14">
-      <Container className="space-y-12">
-        <div className="space-y-4">
-          <Breadcrumbs
-            items={[
-              { label: "Home", href: "/" },
-              {
-                label: service.category_name ?? service.category_slug,
-                href: `/categories/${service.category_slug}`,
-              },
-              { label: service.title },
-            ]}
-          />
+    <div className="min-h-screen bg-[#FAF7F0] py-8 pb-28 sm:py-12 lg:pb-16">
+      <Container size="wide" className="space-y-10">
+        <Breadcrumbs
+          items={[
+            { label: "Home", href: "/" },
+            {
+              label: service.category_name ?? service.category_slug,
+              href: `/categories/${service.category_slug}`,
+            },
+            { label: service.title },
+          ]}
+        />
 
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-7">
+        {/* Desktop Split: Left Content (8 cols) + Right Sticky Action Card (4 cols) */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+          {/* Left Main Content */}
+          <div className="space-y-6 lg:col-span-8">
+            <ServicePhotoGallery
+              title={service.title}
+              primaryImageUrl={service.primary_image_url}
+              images={service.images}
+            />
+
+            {/* Header Block */}
+            <div className="space-y-3 rounded-3xl border border-[#DFD8CA] bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="gold">{service.category_name ?? service.category_slug}</Badge>
                 {service.business_verified && (
@@ -90,10 +139,15 @@ export default async function ServiceDetailPage({
                     Verified Business
                   </Badge>
                 )}
+                {service.average_rating != null && (service.review_count ?? 0) > 0 && (
+                  <Badge variant="neutral">
+                    {service.average_rating.toFixed(1)} ★ ({service.review_count})
+                  </Badge>
+                )}
               </div>
 
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <h1 className="font-display text-3xl font-bold text-[#172B24] sm:text-4xl">
+                <h1 className="font-display text-2xl font-bold text-[#172B24] sm:text-3xl">
                   {service.title}
                 </h1>
                 <SaveToggleButton
@@ -104,286 +158,238 @@ export default async function ServiceDetailPage({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-sm text-secondary-ink">
+              <div className="flex flex-wrap items-center gap-3 text-sm text-[#5C7065]">
                 {service.business_name && service.business_slug && (
                   <Link
                     href={`/businesses/${service.business_slug}`}
-                    className="font-semibold text-forest hover:underline"
+                    className="font-semibold text-[#0E5B37] hover:underline"
                   >
                     {service.business_name}
                   </Link>
                 )}
                 <span>·</span>
                 <span className="inline-flex items-center gap-1">
-                  <MapPin className="size-4" />
-                  {[service.location_label, service.locality, service.district_name]
-                    .filter(Boolean)
-                    .join(", ") || "Karnataka"}
+                  <MapPin className="size-4 text-[#126B45]" />
+                  {locationText}
                 </span>
               </div>
 
-              <p className="text-base leading-relaxed text-secondary-ink">
-                {service.description || service.summary}
-              </p>
-
-              {/* Included / Excluded Highlights */}
-              {((service.included_items && service.included_items.length > 0) ||
-                (service.excluded_items && service.excluded_items.length > 0)) && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {service.included_items && service.included_items.length > 0 && (
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">Included</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-1.5 text-xs text-slate-700">
-                        {service.included_items.map((item) => (
-                          <p key={item} className="flex items-start gap-1.5">
-                            <Check className="mt-0.5 size-3.5 shrink-0 text-[#126B45]" />
-                            <span>{item}</span>
-                          </p>
-                        ))}
-                      </CardContent>
-                    </Card>
-                  )}
-                  {service.excluded_items && service.excluded_items.length > 0 && (
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">Excluded / Notes</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-1.5 text-xs text-slate-600">
-                        {service.excluded_items.map((item) => (
-                          <p key={item} className="flex items-start gap-1.5">
-                            <X className="mt-0.5 size-3.5 shrink-0 text-slate-400" />
-                            <span>{item}</span>
-                          </p>
-                        ))}
-                      </CardContent>
-                    </Card>
-                  )}
-                </div>
+              {(service.description || service.summary) && (
+                <p className="border-t border-[#EDE8D8] pt-3 text-sm leading-relaxed text-[#35473E] sm:text-base">
+                  {service.description || service.summary}
+                </p>
               )}
+            </div>
 
-              {/* Category-Specific Details */}
-              {Object.keys(service.category_details).length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-base">
-                      {service.category_name ?? service.category_slug} Specifications
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {Object.entries(service.category_details).map(([key, val]) => (
-                      <div key={key} className="rounded-xl border border-border bg-cream/50 p-3">
-                        <p className="text-[11px] font-semibold text-secondary-ink uppercase">
+            {/* Highlights: Included / Excluded */}
+            {((service.included_items && service.included_items.length > 0) ||
+              (service.excluded_items && service.excluded_items.length > 0)) && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {service.included_items && service.included_items.length > 0 && (
+                  <Card className="border-[#DFD8CA] bg-white">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm text-[#064E3B]">What&apos;s Included</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-1.5 text-xs text-[#35473E]">
+                      {service.included_items.map((item) => (
+                        <p key={item} className="flex items-start gap-2">
+                          <Check className="mt-0.5 size-3.5 shrink-0 text-[#126B45]" />
+                          <span>{item}</span>
+                        </p>
+                      ))}
+                    </CardContent>
+                  </Card>
+                )}
+                {service.excluded_items && service.excluded_items.length > 0 && (
+                  <Card className="border-[#DFD8CA] bg-white">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm text-[#172B24]">Excluded / Important Notes</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-1.5 text-xs text-[#5C7065]">
+                      {service.excluded_items.map((item) => (
+                        <p key={item} className="flex items-start gap-2">
+                          <X className="mt-0.5 size-3.5 shrink-0 text-slate-400" />
+                          <span>{item}</span>
+                        </p>
+                      ))}
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {/* Facilities & Amenities */}
+            {service.amenities.length > 0 && (
+              <Card className="border-[#DFD8CA] bg-white">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Sparkles className="size-4 text-[#126B45]" />
+                    Facilities &amp; Amenities
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-wrap gap-2">
+                  {service.amenities.map((am) => (
+                    <Badge key={am.amenity_key} variant="neutral" className="text-xs">
+                      {am.amenity_label}
+                    </Badge>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Category-Specific Details & Options */}
+            {Object.keys(service.category_details).length > 0 && (
+              <Card className="border-[#DFD8CA] bg-white">
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    {service.category_name ?? service.category_slug} Specifications
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {Object.entries(service.category_details).map(([key, val]) => {
+                    if (val === null || val === undefined || val === "") return null;
+                    if (Array.isArray(val) && val.length === 0) return null;
+                    return (
+                      <div key={key} className="rounded-xl border border-[#EDE8D8] bg-[#FAF7F0] p-3">
+                        <p className="text-[11px] font-semibold text-[#5C7065] uppercase">
                           {labelsMap[key] ?? key.replace(/_/g, " ")}
                         </p>
-                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                        <p className="mt-0.5 text-sm font-semibold text-[#172B24]">
                           {formatDetailValue(val)}
                         </p>
                       </div>
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
-            </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            )}
 
-            <div className="space-y-4 lg:col-span-5">
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-border bg-secondary ooru-card-elevated">
-                {service.primary_image_url ? (
-                  <Image
-                    src={service.primary_image_url}
-                    alt={service.title}
-                    fill
-                    priority
-                    sizes="(max-width: 1024px) 100vw, 42vw"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center p-6 text-lg font-bold text-forest">
-                    {service.title}
-                  </div>
-                )}
-              </div>
-
-              {service.images.length > 1 && (
-                <div className="grid grid-cols-4 gap-2">
-                  {service.images.slice(0, 4).map((img) => (
-                    <div
-                      key={img.id}
-                      className="relative aspect-square overflow-hidden rounded-xl border border-[#E2E8F0] bg-slate-100"
-                    >
-                      <Image
-                        src={img.secure_url}
-                        alt={img.alt_text ?? service.title}
-                        fill
-                        sizes="120px"
-                        className="object-cover"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Verified Listing Summary */}
-              <Card>
+            {/* Available Rate Options & Seasonal Schedule */}
+            {service.pricing.length > 0 && (
+              <Card className="border-[#DFD8CA] bg-white">
                 <CardHeader>
-                  <CardTitle className="text-base">Provider &amp; Published INR Rates</CardTitle>
+                  <CardTitle className="text-base">Available Options &amp; INR Rates</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  {service.pricing.length > 0 ? (
-                    <div className="space-y-2">
-                      {service.pricing.map((tier) => {
-                        const finalPaise = tier.discounted_amount_paise ?? tier.base_amount_paise;
-                        const hasDiscount = Boolean(tier.discount_percent && tier.discount_percent > 0);
-                        return (
-                          <div
-                            key={tier.id}
-                            className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] px-3.5 py-2.5"
-                          >
-                            <div>
-                              <p className="text-sm font-semibold text-[#172B24]">
-                                {tier.pricing_label}
-                              </p>
-                              <p className="text-xs text-[#64748B]">
-                                {tier.unit_type.replace("_", " ")}
-                                {tier.max_participants
-                                  ? ` · ${tier.min_participants ?? 1}–${tier.max_participants} guests`
-                                  : ""}
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-base font-bold text-[#126B45]">
-                                {formatPaiseToInr(finalPaise)}
-                              </p>
-                              {hasDiscount && (
-                                <div className="flex items-center justify-end gap-1.5 text-[11px]">
-                                  <span className="text-slate-400 line-through">
-                                    {formatPaiseToInr(tier.base_amount_paise)}
-                                  </span>
-                                  <span className="font-semibold text-emerald-700">
-                                    {tier.discount_percent}% OFF
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-[#64748B]">
-                      Rates are provided directly by the verified local partner.
-                    </p>
-                  )}
-
-                  {service.seasonal_pricing && service.seasonal_pricing.length > 0 && (
-                    <div className="space-y-1.5 rounded-xl border border-[#E2E8F0] bg-white p-3 text-xs">
-                      <p className="font-semibold text-[#172B24]">Seasonal Rates</p>
-                      {service.seasonal_pricing.map((sp) => (
-                        <div key={sp.id} className="flex items-center justify-between text-[#64748B]">
-                          <span>
-                            {sp.season_name} ({sp.start_date} – {sp.end_date})
-                          </span>
-                          <span className="font-semibold text-[#172B24]">
-                            {formatPaiseToInr(sp.discounted_amount_paise ?? sp.price_paise)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {service.availability && (
-                    <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-xs">
-                      <p className="inline-flex items-center gap-1.5 font-semibold text-[#172B24]">
-                        <Calendar className="size-4 text-[#126B45]" />
-                        Configured Availability ({service.availability.timezone})
-                      </p>
-                      {service.availability.is_temporarily_unavailable ? (
-                        <p className="rounded-lg bg-amber-50 p-2 text-amber-900">
-                          Temporarily unavailable
-                          {service.availability.unavailability_reason
-                            ? `: ${service.availability.unavailability_reason}`
-                            : "."}
-                        </p>
-                      ) : (
-                        <div className="space-y-1 text-[#64748B]">
-                          <p className="inline-flex items-center gap-1.5">
-                            <Clock className="size-3.5" />
-                            <span>
-                              Hours: {service.availability.operating_start_time ?? "08:00"} –{" "}
-                              {service.availability.operating_end_time ?? "20:00"} IST · Capacity:{" "}
-                              {service.availability.default_capacity}
-                            </span>
+                <CardContent className="space-y-2.5">
+                  {service.pricing.map((tier) => {
+                    const finalPaise = tier.discounted_amount_paise ?? tier.base_amount_paise;
+                    const hasDiscount = Boolean(tier.discount_percent && tier.discount_percent > 0);
+                    return (
+                      <div
+                        key={tier.id}
+                        className="flex items-center justify-between rounded-xl border border-[#EDE8D8] bg-[#FAF7F0] px-4 py-3"
+                      >
+                        <div>
+                          <p className="text-sm font-semibold text-[#172B24]">{tier.pricing_label}</p>
+                          <p className="text-xs text-[#5C7065]">
+                            {tier.unit_type.replace(/_/g, " ")}
+                            {tier.max_participants
+                              ? ` · ${tier.min_participants ?? 1}–${tier.max_participants} guests`
+                              : ""}
                           </p>
-                          {service.availability.time_slots.length > 0 && (
-                            <p>
-                              Sessions:{" "}
-                              {service.availability.time_slots
-                                .map((s) => `${s.slot_label} (${s.start_time}–${s.end_time})`)
-                                .join(" · ")}
-                            </p>
-                          )}
-                          {service.availability.blocked_dates.length > 0 && (
-                            <p>
-                              Blocked dates:{" "}
-                              {service.availability.blocked_dates.slice(0, 5).join(", ")}
-                            </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-base font-bold text-[#064E3B]">
+                            {formatPaiseToInr(finalPaise)}
+                          </p>
+                          {hasDiscount && (
+                            <div className="flex items-center justify-end gap-1.5 text-[11px]">
+                              <span className="text-slate-400 line-through">
+                                {formatPaiseToInr(tier.base_amount_paise)}
+                              </span>
+                              <span className="font-semibold text-[#126B45]">
+                                {tier.discount_percent}% OFF
+                              </span>
+                            </div>
                           )}
                         </div>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Schedule & Policies */}
+            {(service.availability || service.cancellation_policy_summary) && (
+              <Card className="border-[#DFD8CA] bg-white">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <ShieldCheck className="size-4 text-[#126B45]" />
+                    Schedule &amp; Policies
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-[#35473E]">
+                  {service.availability && (
+                    <div className="space-y-1.5">
+                      <p className="inline-flex items-center gap-1.5 font-semibold text-[#172B24]">
+                        <Clock className="size-3.5 text-[#126B45]" />
+                        Operating Hours: {service.availability.operating_start_time ?? "08:00"} –{" "}
+                        {service.availability.operating_end_time ?? "20:00"} ({service.availability.timezone})
+                      </p>
+                      {service.availability.time_slots.length > 0 && (
+                        <p className="inline-flex items-center gap-1.5 text-[#5C7065]">
+                          <Calendar className="size-3.5" />
+                          <span>
+                            Sessions:{" "}
+                            {service.availability.time_slots
+                              .map((s) => `${s.slot_label} (${s.start_time}–${s.end_time})`)
+                              .join(" · ")}
+                          </span>
+                        </p>
                       )}
                     </div>
                   )}
-
-                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] p-3.5 text-xs leading-relaxed text-[#64748B]">
-                    <p className="inline-flex items-center gap-1.5 font-semibold text-[#172B24]">
-                      <ShieldCheck className="size-4 text-[#126B45]" />
-                      Verified Local Listing
+                  {service.cancellation_policy_summary && (
+                    <p className="rounded-xl border border-[#DCE5DE] bg-[#EEF5F1] p-3 text-[#064E3B]">
+                      <strong>Cancellation Policy:</strong> {service.cancellation_policy_summary}
                     </p>
-                    <p className="mt-1">
-                      View the partner&apos;s verified business profile for direct contact details
-                      and location information.
-                    </p>
-                  </div>
-
-                  {service.business_slug && (
-                    <Button variant="primary" size="md" className="w-full" asChild>
-                      <Link href={`/businesses/${service.business_slug}`}>
-                        View Verified Provider
-                      </Link>
-                    </Button>
                   )}
                 </CardContent>
               </Card>
+            )}
 
-              <ServiceBookingForm service={service} />
-            </div>
+            {/* Location Map & Directions */}
+            <Card className="border-[#DFD8CA] bg-white">
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <MapPin className="size-4 text-[#126B45]" />
+                  Location &amp; Directions
+                </CardTitle>
+                <Button variant="secondary" size="sm" asChild>
+                  <a href={directionsHref} target="_blank" rel="noopener noreferrer">
+                    Directions
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-[#5C7065]">{locationText}</p>
+                {mapMarkers.length > 0 && (
+                  <TourismMapWrapper markers={mapMarkers} heightClass="h-[280px]" />
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Right Sticky Action Card + Fixed Mobile Bar */}
+          <div className="lg:col-span-4">
+            <ServiceActionSidebar service={service} />
           </div>
         </div>
 
-        {/* Genuine Reviews (only when published reviews exist) */}
-        {service.reviews.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="font-display text-2xl font-bold text-ink">Verified Customer Reviews</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {service.reviews.map((rv) => (
-                <Card key={rv.id}>
-                  <CardContent className="space-y-2 p-5">
-                    <div className="flex items-center gap-1 text-sm font-bold text-ink">
-                      <Star className="size-4 fill-gold text-gold" />
-                      <span>{rv.rating}/5</span>
-                    </div>
-                    {rv.title && <p className="text-sm font-semibold text-ink">{rv.title}</p>}
-                    {rv.comment && <p className="text-sm text-secondary-ink">{rv.comment}</p>}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </section>
-        )}
+        {/* Genuine Customer Reviews */}
+        <ReviewsSection
+          entityType="service"
+          entityId={service.id}
+          initialReviews={service.reviews}
+          initialAverage={service.average_rating}
+          initialCount={service.review_count}
+        />
 
         {service.related_services.length > 0 && (
           <section className="space-y-5">
-            <h2 className="font-display text-2xl font-bold text-ink">Related Services</h2>
+            <h2 className="font-display text-2xl font-bold text-[#172B24]">Related Services</h2>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {service.related_services.map((rel) => (
                 <PublicServiceCard key={rel.id} service={rel} />
@@ -394,7 +400,7 @@ export default async function ServiceDetailPage({
 
         {service.nearby_destinations.length > 0 && (
           <section className="space-y-5">
-            <h2 className="font-display text-2xl font-bold text-ink">Nearby Destinations</h2>
+            <h2 className="font-display text-2xl font-bold text-[#172B24]">Nearby Destinations</h2>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {service.nearby_destinations.map((d) => (
                 <PublicDestinationCard key={d.id} destination={d} />

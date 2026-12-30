@@ -233,6 +233,44 @@ class BusinessSubmitRequest(BaseModel):
     submission_notes: str | None = Field(default=None, max_length=1000)
 
 
+class BusinessPublicProfileUpdateRequest(BaseModel):
+    """Authorized public contact, description, address, and map updates for verified businesses."""
+
+    description: str | None = Field(default=None, max_length=3000)
+    contact_email: EmailStr | None = None
+    contact_phone: str | None = Field(default=None, max_length=20)
+    alternate_phone: str | None = Field(default=None, max_length=20)
+    website_url: str | None = Field(default=None, max_length=300)
+    address_line_1: str | None = Field(default=None, max_length=250)
+    address_line_2: str | None = Field(default=None, max_length=200)
+    locality: str | None = Field(default=None, max_length=120)
+    postal_code: str | None = Field(default=None, max_length=12)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+
+    @field_validator("contact_phone", "alternate_phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().replace(" ", "")
+        if not cleaned:
+            return None
+        if not (cleaned.lstrip("+").isdigit() and 10 <= len(cleaned.lstrip("+")) <= 15):
+            raise ValueError("Phone number must contain 10 to 15 digits.")
+        return cleaned
+
+    @field_validator("postal_code")
+    @classmethod
+    def validate_pin(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if cleaned and (len(cleaned) != 6 or not cleaned.isdigit()):
+            raise ValueError("PIN code must be a valid 6-digit Karnataka postal code.")
+        return cleaned or None
+
+
 # ---------------------------------------------------------------------------
 # Shared Output Schemas (Owner & Admin)
 # ---------------------------------------------------------------------------

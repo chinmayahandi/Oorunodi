@@ -28,16 +28,30 @@ def get_booking_service() -> BookingService:
 @router.get(
     "/availability/{service_id}",
     response_model=APIResponse[ServiceAvailabilityCalendarResponse],
-    summary="Get Live Service Dates, Time Slots & Remaining Availability",
+    summary="Get Live Service Dates, Daily INR Pricing, Time Slots & Remaining Availability",
 )
 async def get_service_availability_calendar(
     request: Request,
     service_id: str,
-    days: int = Query(default=14, ge=1, le=30),
+    start_date: str | None = Query(default=None),
+    days: int = Query(default=14, ge=1, le=90),
+    pricing_id: str | None = Query(default=None),
     booking_service: BookingService = Depends(get_booking_service),
 ) -> APIResponse[ServiceAvailabilityCalendarResponse]:
-    """Return genuinely available upcoming dates, slots, and max quantities for instant booking."""
-    data = booking_service.get_service_availability_calendar(service_id, days=days)
+    """Return genuinely available dates, daily INR prices, slots, and max quantities for instant booking."""
+    parsed_start = None
+    if start_date:
+        try:
+            from datetime import date as _date_cls
+            parsed_start = _date_cls.fromisoformat(start_date.strip())
+        except ValueError:
+            parsed_start = None
+    data = booking_service.get_service_availability_calendar(
+        service_id,
+        days=days,
+        start_date=parsed_start,
+        pricing_id=pricing_id,
+    )
     return success_response(
         request=request,
         data=data,

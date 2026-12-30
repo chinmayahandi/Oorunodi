@@ -17,6 +17,9 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.business import BusinessSummary, OwnerNotificationRecord
 from app.schemas.dashboard import (
     AdminActivityItem,
+    AdminAttractionCreateRequest,
+    AdminAttractionItem,
+    AdminAttractionUpdateRequest,
     AdminCategoryItem,
     AdminCategoryServiceBreakdown,
     AdminCategoryUpdateRequest,
@@ -30,6 +33,7 @@ from app.schemas.dashboard import (
     AdminTouristStatusUpdateRequest,
     BusinessDashboardOverviewResponse,
     BusinessServiceAttentionItem,
+    PaginatedAdminAttractionResponse,
     PaginatedAdminAuditLogResponse,
     PaginatedAdminDestinationResponse,
     PaginatedAdminTouristResponse,
@@ -456,6 +460,146 @@ class DashboardService:
             name=str(updated["name"]),
             district_id=str(updated["district_id"]),
             locality=updated.get("locality"),
+            description=str(updated["description"]),
+            publication_status=updated["publication_status"],
+            is_featured=bool(updated.get("is_featured")),
+        )
+
+    def admin_list_attractions(
+        self,
+        *,
+        q: str | None = None,
+        destination_id: str | None = None,
+        district_id: str | None = None,
+        publication_status: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> PaginatedAdminAttractionResponse:
+        rows = self.repo.list_admin_attractions()
+        filtered = rows
+        if destination_id and destination_id != "all":
+            filtered = [r for r in filtered if r["destination_id"] == destination_id]
+        if district_id and district_id != "all":
+            filtered = [r for r in filtered if r["district_id"] == district_id]
+        if publication_status and publication_status != "all":
+            filtered = [r for r in filtered if r["publication_status"] == publication_status]
+        if q and q.strip():
+            needle = q.strip().lower()
+            filtered = [
+                r
+                for r in filtered
+                if needle in str(r["name"]).lower()
+                or needle in str(r.get("destination_name") or "").lower()
+                or needle in str(r.get("district_name") or "").lower()
+            ]
+        total = len(filtered)
+        total_pages = max(1, math.ceil(total / page_size))
+        start = (page - 1) * page_size
+        return PaginatedAdminAttractionResponse(
+            items=[AdminAttractionItem(**r) for r in filtered[start : start + page_size]],
+            total=total,
+            page=page,
+            page_size=page_size,
+            total_pages=total_pages,
+        )
+
+    def admin_create_attraction(
+        self,
+        *,
+        admin: AuthenticatedUser,
+        payload: AdminAttractionCreateRequest,
+        request_id: str | None = None,
+    ) -> AdminAttractionItem:
+        destination = self.repo.get_destination_with_district(payload.destination_id)
+        if not destination:
+            raise AppException(
+                message="Selected destination was not found.",
+                code="DESTINATION_NOT_FOUND",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        row = self.repo.create_admin_attraction(
+            {
+                **payload.model_dump(),
+                "district_id": str(destination["district_id"]),
+            }
+        )
+        invalidate_public_cache()
+        self.audit_repo.record_event(
+            actor_user_id=admin.user_id,
+            actor_role=",".join(admin.roles),
+            event_type="admin_attraction_created",
+            resource_type="tourist_attraction",
+            resource_id=str(row["id"]),
+            request_id=request_id,
+            metadata={"name": row["name"], "status": row["publication_status"]},
+        )
+        matched = next(
+            (a for a in self.repo.list_admin_attractions() if a["id"] == str(row["id"])),
+            None,
+        )
+        if matched:
+            return AdminAttractionItem(**matched)
+        return AdminAttractionItem(
+            id=str(row["id"]),
+            slug=str(row["slug"]),
+            destination_id=str(row["destination_id"]),
+            destination_name=str(destination["name"]),
+            district_id=str(row["district_id"]),
+            name=str(row["name"]),
+            attraction_type=str(row.get("attraction_type") or "landmark"),
+            description=str(row["description"]),
+            publication_status=row["publication_status"],
+            is_featured=bool(row.get("is_featured")),
+        )
+
+    def admin_update_attraction(
+        self,
+        *,
+        admin: AuthenticatedUser,
+        attraction_id: str,
+        payload: AdminAttractionUpdateRequest,
+        request_id: str | None = None,
+    ) -> AdminAttractionItem:
+        updates = payload.model_dump(exclude_none=True)
+        if "destination_id" in updates:
+            destination = self.repo.get_destination_with_district(str(updates["destination_id"]))
+            if not destination:
+                raise AppException(
+                    message="Selected destination was not found.",
+                    code="DESTINATION_NOT_FOUND",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                )
+            updates["district_id"] = str(destination["district_id"])
+
+        updated = self.repo.update_admin_attraction(attraction_id=attraction_id, updates=updates)
+        if not updated:
+            raise AppException(
+                message="Tourist attraction not found.",
+                code="ATTRACTION_NOT_FOUND",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        invalidate_public_cache()
+        self.audit_repo.record_event(
+            actor_user_id=admin.user_id,
+            actor_role=",".join(admin.roles),
+            event_type="admin_attraction_updated",
+            resource_type="tourist_attraction",
+            resource_id=attraction_id,
+            request_id=request_id,
+            metadata={"updated_fields": sorted(updates.keys())},
+        )
+        matched = next(
+            (a for a in self.repo.list_admin_attractions() if a["id"] == attraction_id), None
+        )
+        if matched:
+            return AdminAttractionItem(**matched)
+        return AdminAttractionItem(
+            id=str(updated["id"]),
+            slug=str(updated["slug"]),
+            destination_id=str(updated["destination_id"]),
+            district_id=str(updated["district_id"]),
+            name=str(updated["name"]),
+            attraction_type=str(updated.get("attraction_type") or "landmark"),
             description=str(updated["description"]),
             publication_status=updated["publication_status"],
             is_featured=bool(updated.get("is_featured")),

@@ -13,6 +13,7 @@ import {
 } from "@/components/public/TourismCards";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
+import { fetchSmartRecommendations } from "@/services/phase8.service";
 import { getPublicHome, getPublicServices } from "@/services/public.service";
 
 export const metadata: Metadata = {
@@ -35,12 +36,14 @@ const TOURISM_THEMES = [
 ] as const;
 
 export default async function ExploreKarnatakaPage() {
-  const [home, servicesData] = await Promise.all([
+  const [home, servicesData, recResponse] = await Promise.all([
     getPublicHome(),
     getPublicServices({ page: 1, page_size: 6 }),
+    fetchSmartRecommendations().catch(() => null),
   ]);
 
   const services = servicesData?.items ?? [];
+  const recommended = recResponse?.data.recommended_for_you ?? [];
 
   return (
     <div className="py-5 sm:py-12">
@@ -55,6 +58,11 @@ export default async function ExploreKarnatakaPage() {
             />
             <div className="flex shrink-0 gap-2">
               <Button variant="primary" size="sm" asChild>
+                <Link href="/trip-planner">
+                  Trip Planner
+                </Link>
+              </Button>
+              <Button variant="secondary" size="sm" asChild>
                 <Link href="/map">
                   <Map className="size-3.5" />
                   Map
@@ -120,6 +128,28 @@ export default async function ExploreKarnatakaPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {services.map((service) => (
                 <PublicServiceCard key={service.id} service={service} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Recommended for Travelers */}
+        {recommended.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-[#172B24] sm:text-xl">
+                Recommended Experiences
+              </h2>
+              <Link
+                href="/trip-planner"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
+              >
+                Plan Your Trip <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {recommended.slice(0, 3).map((service) => (
+                <PublicServiceCard key={`rec-${service.id}`} service={service} />
               ))}
             </div>
           </section>

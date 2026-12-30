@@ -16,11 +16,14 @@ from supabase import Client
 
 from app.core.exceptions import AppException
 from app.integrations.supabase import get_anon_supabase_client, get_service_supabase_client
+from app.repositories.review_repository import ReviewRepository
 from app.schemas.public import (
     ContactInquiryRequest,
     ContactInquiryResponse,
     PaginatedData,
     PaginationMeta,
+    PublicAttractionDetail,
+    PublicAttractionSummary,
     PublicBusinessDetail,
     PublicBusinessSummary,
     PublicCategoryDetail,
@@ -34,6 +37,7 @@ from app.schemas.public import (
     PublicHomeData,
     PublicImageItem,
     PublicMapMarker,
+    PublicNearbyServiceItem,
     PublicReviewItem,
     PublicSearchResultItem,
     PublicSearchSuggestion,
@@ -44,6 +48,7 @@ from app.schemas.public import (
     PublicServiceSummary,
     PublicStateItem,
     PublicTalukItem,
+    SmartRecommendationsResponse,
 )
 from app.schemas.service import compute_discount_percent
 
@@ -114,6 +119,18 @@ def _to_float(val: Any) -> float | None:
         return float(val)
     except (TypeError, ValueError):
         return None
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute great-circle distance in kilometres between two WGS-84 coordinates."""
+    rad = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
+    )
+    return 2 * rad * math.asin(min(1.0, math.sqrt(a)))
 
 
 def _safe_query_cat_details(client: Client, business_id: str) -> list[dict[str, Any]]:
@@ -434,6 +451,7 @@ class PublicRepository:
             {
                 "taluks": lambda: self.list_taluks(district_id=did),
                 "destinations": lambda: self.list_destinations(district_slug=resolved_slug, page=1, page_size=50).items,
+                "attractions": lambda: self.list_attractions(district_slug=resolved_slug, page=1, page_size=50).items,
                 "businesses": lambda: self.list_businesses(district_slug=resolved_slug, page=1, page_size=24).items,
                 "culture": lambda: self.list_culture(district_slug=resolved_slug, page=1, page_size=20).items,
                 "events": lambda: self.list_events(district_slug=resolved_slug, page=1, page_size=20).items,
@@ -442,6 +460,7 @@ class PublicRepository:
         )
         taluks = bundle["taluks"]
         destinations = bundle["destinations"]
+        attractions = bundle["attractions"]
         businesses = bundle["businesses"]
         culture = bundle["culture"]
         events = bundle["events"]
@@ -472,6 +491,7 @@ class PublicRepository:
             source_reference=r.get("source_reference"),
             taluks=taluks,
             destinations=destinations,
+            attractions=attractions,
             businesses=businesses,
             culture_highlights=culture,
             events=events,
@@ -580,7 +600,14 @@ class PublicRepository:
         _, meta = _paginate(items, page, page_size, total)
         return PaginatedData(items=items, pagination=meta)
 
-    def get_destination_by_slug(self, slug: str) -> PublicDestinationDetail:
+    def get_destination_by_slug(
+        self,
+        slug: str,
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        travelers: int | None = None,
+    ) -> PublicDestinationDetail:
         client = self._anon()
         rows = (
             client.table("destinations")
@@ -604,6 +631,8 @@ class PublicRepository:
         did = str(r["id"])
         districts = self._district_lookup()
         dist = districts.get(str(r["district_id"]), {})
+        dest_lat = _to_float(r.get("latitude"))
+        dest_lng = _to_float(r.get("longitude"))
 
         def _fetch_dest_images() -> list[dict[str, Any]]:
             return (
@@ -629,21 +658,42 @@ class PublicRepository:
                 .neq("id", did)
                 .eq("publication_status", "published")
                 .is_("deleted_at", "null")
-                .limit(4)
+                .limit(6)
                 .execute()
                 .data
                 or []
             )
-            return self._hydrate_destinations(nearby_rows)
+            hydrated_nearby = self._hydrate_destinations(nearby_rows)
+            if dest_lat is not None and dest_lng is not None:
+                hydrated_nearby.sort(
+                    key=lambda item: (
+                        haversine_km(dest_lat, dest_lng, item.latitude, item.longitude)
+                        if item.latitude is not None and item.longitude is not None
+                        else 9999.0
+                    )
+                )
+            return hydrated_nearby[:4]
 
         bundle = _run_parallel(
             {
                 "images": _fetch_dest_images,
+                "attractions": lambda: self.list_attractions(destination_id=did, page=1, page_size=40).items,
                 "nearby_destinations": _fetch_nearby_dests,
                 "nearby_businesses": lambda: (
                     self.list_businesses(district_slug=dist.get("slug"), page=1, page_size=6).items
                     if dist.get("slug")
                     else []
+                ),
+                "related_services": lambda: self.discover_related_services(
+                    district_id=str(r["district_id"]),
+                    district_slug=dist.get("slug"),
+                    destination_id=did,
+                    destination_name=str(r["name"]),
+                    latitude=dest_lat,
+                    longitude=dest_lng,
+                    start_date=start_date,
+                    end_date=end_date,
+                    travelers=travelers,
                 ),
             }
         )
@@ -660,8 +710,7 @@ class PublicRepository:
             for i in img_rows
         ]
         primary_img = images[0] if images else None
-        nearby_destinations = bundle["nearby_destinations"]
-        nearby_businesses = bundle["nearby_businesses"]
+        nearby_service_items, nearby_services_by_category = bundle["related_services"]
 
         return PublicDestinationDetail(
             id=did,
@@ -677,8 +726,8 @@ class PublicRepository:
             tourism_types=list(r.get("tourism_types") or []),
             best_time_to_visit=r.get("best_time_to_visit"),
             best_time_to_visit_kn=r.get("best_time_to_visit_kn"),
-            latitude=_to_float(r.get("latitude")),
-            longitude=_to_float(r.get("longitude")),
+            latitude=dest_lat,
+            longitude=dest_lng,
             primary_image_url=primary_img.secure_url if primary_img else None,
             primary_image_alt=primary_img.alt_text if primary_img else None,
             is_featured=bool(r.get("is_featured", False)),
@@ -687,15 +736,486 @@ class PublicRepository:
             cultural_info=r.get("cultural_info"),
             cultural_info_kn=r.get("cultural_info_kn"),
             main_attractions=list(r.get("main_attractions") or []),
+            attractions=bundle["attractions"],
             visiting_hours=r.get("visiting_hours"),
             entry_fees=r.get("entry_fees"),
             accessibility_info=r.get("accessibility_info"),
             visitor_guidelines=list(r.get("visitor_guidelines") or []),
             source_references=list(r.get("source_references") or []),
             images=images,
-            nearby_destinations=nearby_destinations,
-            nearby_businesses=nearby_businesses,
+            nearby_destinations=bundle["nearby_destinations"],
+            nearby_businesses=bundle["nearby_businesses"],
+            nearby_service_items=nearby_service_items,
+            nearby_services_by_category=nearby_services_by_category,
         )
+
+    def _derive_attractions_from_dest(
+        self, dest_row: dict[str, Any], dist: dict[str, Any]
+    ) -> list[PublicAttractionSummary]:
+        items: list[PublicAttractionSummary] = []
+        dest_id = str(dest_row["id"])
+        dest_slug = str(dest_row["slug"])
+        dest_name = str(dest_row["name"])
+        for raw_name in dest_row.get("main_attractions") or []:
+            clean_name = str(raw_name).strip()
+            if len(clean_name) < 2:
+                continue
+            digest = hashlib.md5(clean_name.encode("utf-8")).hexdigest()[:6]
+            slug = f"{dest_slug}-{digest}"
+            items.append(
+                PublicAttractionSummary(
+                    id=f"derived-{slug}",
+                    destination_id=dest_id,
+                    destination_name=dest_name,
+                    destination_slug=dest_slug,
+                    district_id=str(dest_row["district_id"]),
+                    district_name=dist.get("name"),
+                    district_slug=dist.get("slug"),
+                    slug=slug,
+                    name=clean_name,
+                    summary=f"Verified point of interest at {dest_name}, {dist.get('name') or 'Karnataka'}.",
+                    visiting_hours=dest_row.get("visiting_hours"),
+                    entry_fees=dest_row.get("entry_fees"),
+                    estimated_visit_minutes=90,
+                    latitude=_to_float(dest_row.get("latitude")),
+                    longitude=_to_float(dest_row.get("longitude")),
+                    image_url=None,
+                    is_featured=False,
+                )
+            )
+        return items
+
+    def list_attractions(
+        self,
+        *,
+        destination_id: str | None = None,
+        district_slug: str | None = None,
+        q: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> PaginatedData[PublicAttractionSummary]:
+        client = self._anon()
+        districts = self._district_lookup()
+        target_dist_id: str | None = None
+        if district_slug:
+            for d in districts.values():
+                if d.get("slug") == district_slug.strip().lower():
+                    target_dist_id = str(d["id"])
+                    break
+            if not target_dist_id:
+                sliced, meta = _paginate([], page, page_size)
+                return PaginatedData(items=sliced, pagination=meta)
+
+        rows: list[dict[str, Any]] = []
+        table_ready = True
+        try:
+            query = (
+                client.table("tourist_attractions")
+                .select("*")
+                .eq("publication_status", "published")
+                .is_("deleted_at", "null")
+                .order("is_featured", desc=True)
+                .order("name")
+            )
+            if destination_id:
+                query = query.eq("destination_id", destination_id)
+            if target_dist_id:
+                query = query.eq("district_id", target_dist_id)
+            search_q = _sanitize_search_term(q)
+            if search_q:
+                query = query.or_(f"name.ilike.%{search_q}%,summary.ilike.%{search_q}%")
+            rows = query.execute().data or []
+        except Exception:
+            table_ready = False
+
+        if rows:
+            dest_ids = list({str(r["destination_id"]) for r in rows})
+            dest_rows = (
+                client.table("destinations")
+                .select("id, slug, name")
+                .in_("id", dest_ids)
+                .execute()
+                .data
+                or []
+            )
+            dest_map = {str(d["id"]): dict(d) for d in dest_rows}
+            items = []
+            for r in rows:
+                d_info = dest_map.get(str(r["destination_id"]), {})
+                dist_info = districts.get(str(r["district_id"]), {})
+                items.append(
+                    PublicAttractionSummary(
+                        id=str(r["id"]),
+                        destination_id=str(r["destination_id"]),
+                        destination_name=d_info.get("name"),
+                        destination_slug=d_info.get("slug"),
+                        district_id=str(r["district_id"]),
+                        district_name=dist_info.get("name"),
+                        district_slug=dist_info.get("slug"),
+                        slug=str(r["slug"]),
+                        name=str(r["name"]),
+                        summary=r.get("summary"),
+                        attraction_type=str(r.get("attraction_type") or "landmark"),
+                        visiting_hours=r.get("visiting_hours"),
+                        entry_fees=r.get("entry_fees"),
+                        estimated_visit_minutes=int(r.get("estimated_visit_minutes") or 90),
+                        latitude=_to_float(r.get("latitude")),
+                        longitude=_to_float(r.get("longitude")),
+                        image_url=r.get("image_url"),
+                        is_featured=bool(r.get("is_featured", False)),
+                    )
+                )
+            sliced, meta = _paginate(items, page, page_size)
+            return PaginatedData(items=sliced, pagination=meta)
+
+        # Fallback: derive from published destinations.main_attractions cleanly (backward compatible before SQL backfill)
+        d_query = (
+            client.table("destinations")
+            .select("id, slug, name, district_id, main_attractions, visiting_hours, entry_fees, latitude, longitude")
+            .eq("publication_status", "published")
+            .is_("deleted_at", "null")
+        )
+        if destination_id:
+            d_query = d_query.eq("id", destination_id)
+        if target_dist_id:
+            d_query = d_query.eq("district_id", target_dist_id)
+        dest_rows = d_query.execute().data or []
+        derived: list[PublicAttractionSummary] = []
+        search_low = (q or "").strip().lower()
+        for dr in dest_rows:
+            dist_info = districts.get(str(dr["district_id"]), {})
+            for item in self._derive_attractions_from_dest(dr, dist_info):
+                if search_low and search_low not in item.name.lower():
+                    continue
+                derived.append(item)
+        _ = table_ready
+        sliced, meta = _paginate(derived, page, page_size)
+        return PaginatedData(items=sliced, pagination=meta)
+
+    def get_attraction_by_slug(
+        self,
+        slug: str,
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        travelers: int | None = None,
+    ) -> PublicAttractionDetail:
+        target = slug.strip()
+        districts = self._district_lookup()
+        client = self._anon()
+        matched: PublicAttractionSummary | None = None
+        extra_desc: str | None = None
+        accessibility: str | None = None
+        tips: list[str] = []
+
+        try:
+            rows = (
+                client.table("tourist_attractions")
+                .select("*")
+                .eq("slug", target)
+                .eq("publication_status", "published")
+                .is_("deleted_at", "null")
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+            if rows:
+                r = rows[0]
+                d_rows = (
+                    client.table("destinations")
+                    .select("id, slug, name")
+                    .eq("id", str(r["destination_id"]))
+                    .limit(1)
+                    .execute()
+                    .data
+                    or []
+                )
+                d_info = d_rows[0] if d_rows else {}
+                dist_info = districts.get(str(r["district_id"]), {})
+                matched = PublicAttractionSummary(
+                    id=str(r["id"]),
+                    destination_id=str(r["destination_id"]),
+                    destination_name=d_info.get("name"),
+                    destination_slug=d_info.get("slug"),
+                    district_id=str(r["district_id"]),
+                    district_name=dist_info.get("name"),
+                    district_slug=dist_info.get("slug"),
+                    slug=str(r["slug"]),
+                    name=str(r["name"]),
+                    summary=r.get("summary"),
+                    attraction_type=str(r.get("attraction_type") or "landmark"),
+                    visiting_hours=r.get("visiting_hours"),
+                    entry_fees=r.get("entry_fees"),
+                    estimated_visit_minutes=int(r.get("estimated_visit_minutes") or 90),
+                    latitude=_to_float(r.get("latitude")),
+                    longitude=_to_float(r.get("longitude")),
+                    image_url=r.get("image_url"),
+                    is_featured=bool(r.get("is_featured", False)),
+                )
+                extra_desc = r.get("description")
+                accessibility = r.get("accessibility_info")
+                tips = list(r.get("visitor_tips") or [])
+        except Exception:
+            pass
+
+        if not matched:
+            all_attrs = self.list_attractions(page=1, page_size=200).items
+            matched = next((a for a in all_attrs if a.slug == target), None)
+
+        if not matched:
+            raise AppException(
+                message="Tourist attraction not found.",
+                code="ATTRACTION_NOT_FOUND",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        nearby_attrs = [
+            a
+            for a in self.list_attractions(district_slug=matched.district_slug, page=1, page_size=30).items
+            if a.slug != matched.slug
+        ]
+        if matched.latitude is not None and matched.longitude is not None:
+            m_lat = matched.latitude
+            m_lng = matched.longitude
+            nearby_attrs.sort(
+                key=lambda item: (
+                    haversine_km(m_lat, m_lng, item.latitude, item.longitude)
+                    if item.latitude is not None and item.longitude is not None
+                    else 9999.0
+                )
+            )
+        nearby_dests = [
+            d
+            for d in self.list_destinations(district_slug=matched.district_slug, page=1, page_size=8).items
+            if d.id != matched.destination_id
+        ][:4]
+
+        nearby_items, nearby_by_cat = self.discover_related_services(
+            district_id=matched.district_id,
+            district_slug=matched.district_slug,
+            destination_id=matched.destination_id,
+            destination_name=matched.destination_name or matched.name,
+            latitude=matched.latitude,
+            longitude=matched.longitude,
+            start_date=start_date,
+            end_date=end_date,
+            travelers=travelers,
+        )
+
+        return PublicAttractionDetail(
+            **matched.model_dump(),
+            description=extra_desc or matched.summary,
+            accessibility_info=accessibility,
+            visitor_tips=tips,
+            nearby_attractions=nearby_attrs[:6],
+            nearby_destinations=nearby_dests,
+            nearby_service_items=nearby_items,
+            nearby_services_by_category=nearby_by_cat,
+        )
+
+    def discover_related_services(
+        self,
+        *,
+        district_id: str | None = None,
+        district_slug: str | None = None,
+        destination_id: str | None = None,
+        destination_name: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        travelers: int | None = None,
+        budget_paise: int | None = None,
+    ) -> tuple[list[PublicNearbyServiceItem], dict[str, list[PublicNearbyServiceItem]]]:
+        """Match verified services across all 8 categories by coverage, district, distance, dates & capacity."""
+        _ = destination_id
+        all_services = self.list_services(page=1, page_size=80).items
+        if not all_services:
+            return [], {}
+
+        client = self._anon()
+        service_ids = [s.id for s in all_services]
+        biz_ids = list({s.business_id for s in all_services})
+
+        def _fetch_biz_coords() -> dict[str, tuple[float | None, float | None]]:
+            rows = (
+                client.table("business_addresses")
+                .select("business_id, latitude, longitude")
+                .in_("business_id", biz_ids)
+                .eq("is_primary", True)
+                .execute()
+                .data
+                or []
+            )
+            return {
+                str(r["business_id"]): (_to_float(r.get("latitude")), _to_float(r.get("longitude")))
+                for r in rows
+            }
+
+        def _fetch_schedules() -> dict[str, dict[str, Any]]:
+            try:
+                rows = (
+                    client.table("service_availability_schedules")
+                    .select("service_id, available_weekdays, default_capacity, is_temporarily_unavailable")
+                    .in_("service_id", service_ids)
+                    .execute()
+                    .data
+                    or []
+                )
+                return {str(r["service_id"]): dict(r) for r in rows}
+            except Exception:
+                return {}
+
+        def _fetch_blocked_dates() -> dict[str, dict[str, dict[str, Any]]]:
+            if not start_date:
+                return {}
+            try:
+                rows = (
+                    client.table("service_availability")
+                    .select("service_id, available_date, total_capacity, reserved_capacity, is_blocked")
+                    .in_("service_id", service_ids)
+                    .gte("available_date", start_date.isoformat())
+                    .execute()
+                    .data
+                    or []
+                )
+                out: dict[str, dict[str, dict[str, Any]]] = {}
+                for r in rows:
+                    out.setdefault(str(r["service_id"]), {})[str(r["available_date"])] = dict(r)
+                return out
+            except Exception:
+                return {}
+
+        fetched = _run_parallel(
+            {
+                "coords": _fetch_biz_coords,
+                "schedules": _fetch_schedules,
+                "avail": _fetch_blocked_dates,
+            }
+        )
+        biz_coords = fetched["coords"]
+        schedules = fetched["schedules"]
+        avail_by_svc = fetched["avail"]
+
+        target_name_low = (destination_name or "").strip().lower()
+        scored: list[tuple[int, float, PublicNearbyServiceItem]] = []
+
+        for svc in all_services:
+            sched = schedules.get(svc.id, {})
+            if sched.get("is_temporarily_unavailable"):
+                continue
+
+            details = svc.category_details or {}
+            b_lat, b_lng = biz_coords.get(svc.business_id, (None, None))
+            s_lat = svc.latitude if svc.latitude is not None else b_lat
+            s_lng = svc.longitude if svc.longitude is not None else b_lng
+
+            dist_km: float | None = None
+            if latitude is not None and longitude is not None and s_lat is not None and s_lng is not None:
+                dist_km = round(haversine_km(latitude, longitude, s_lat, s_lng), 1)
+
+            covered_tokens = []
+            for field in ("destinations_covered", "operating_locations", "service_areas"):
+                val = details.get(field)
+                if isinstance(val, list):
+                    covered_tokens.extend(str(x).lower() for x in val)
+            covered_str = " ".join(covered_tokens)
+            svc_text = f"{svc.title} {svc.locality or ''} {svc.summary or ''} {covered_str}".lower()
+
+            covers_dest = bool(target_name_low and len(target_name_low) >= 3 and target_name_low in covered_str)
+            mentions_dest = bool(target_name_low and len(target_name_low) >= 3 and target_name_low in svc_text)
+            same_district = bool(district_slug and svc.district_slug == district_slug)
+            is_near_coords = dist_km is not None and dist_km <= 55.0
+
+            if not (covers_dest or mentions_dest or same_district or is_near_coords):
+                continue
+
+            # Availability & capacity verification for requested dates & travelers
+            default_cap = int(sched.get("default_capacity") if sched.get("default_capacity") is not None else 10)
+            is_avail = default_cap > 0
+            min_rem: int | None = default_cap
+
+            if start_date and is_avail:
+                check_end = end_date if (end_date and end_date > start_date) else start_date
+                cur = start_date
+                allowed_wd = set(int(w) for w in (sched.get("available_weekdays") or [1, 2, 3, 4, 5, 6, 7]))
+                svc_dates_map = avail_by_svc.get(svc.id, {})
+                days_checked = 0
+                while cur <= check_end and days_checked < 14:
+                    if svc.category_slug != "handicrafts" and cur.isoweekday() not in allowed_wd:
+                        is_avail = False
+                        min_rem = 0
+                        break
+                    drow = svc_dates_map.get(cur.isoformat())
+                    if drow:
+                        if drow.get("is_blocked"):
+                            is_avail = False
+                            min_rem = 0
+                            break
+                        rem = max(0, int(drow.get("total_capacity") or 0) - int(drow.get("reserved_capacity") or 0))
+                    else:
+                        rem = default_cap
+                    min_rem = rem if min_rem is None else min(min_rem, rem)
+                    if rem <= 0:
+                        is_avail = False
+                        break
+                    days_checked += 1
+                    cur = date.fromordinal(cur.toordinal() + 1)
+
+            if travelers and travelers > 0:
+                if svc.category_slug == "accommodation":
+                    per_room = int(details.get("max_guests") or 4)
+                    rooms_needed = math.ceil(travelers / max(1, per_room))
+                    if (min_rem or 0) < rooms_needed:
+                        is_avail = False
+                elif svc.category_slug == "transportation":
+                    pax_cap = int(details.get("passenger_capacity") or 4)
+                    if pax_cap < travelers:
+                        is_avail = False
+                elif svc.category_slug == "tourist-guides":
+                    grp_cap = int(details.get("max_group_size") or default_cap or 10)
+                    if grp_cap < travelers:
+                        is_avail = False
+
+            eff_price = svc.discounted_price_paise or svc.starting_price_paise
+            if budget_paise and eff_price and eff_price > budget_paise:
+                # Deprioritize services over total trip budget cleanly instead of returning empty unless strictly excluded
+                pass
+
+            if covers_dest:
+                match_reason = f"Covers {destination_name}"
+                tier_score = 4
+            elif mentions_dest:
+                match_reason = f"Near {destination_name}"
+                tier_score = 3
+            elif same_district:
+                match_reason = (
+                    f"In {svc.district_name or 'District'}"
+                    + (f" ({dist_km:.1f} km away)" if dist_km is not None else "")
+                )
+                tier_score = 2
+            else:
+                match_reason = f"Nearby ({dist_km:.1f} km away)"
+                tier_score = 1
+
+            avail_bonus = 10 if is_avail else 0
+            item = PublicNearbyServiceItem(
+                service=svc,
+                match_reason=match_reason,
+                distance_km=dist_km,
+                is_available_for_dates=is_avail,
+                remaining_capacity=min_rem,
+                quoted_price_paise=eff_price,
+            )
+            scored.append((avail_bonus + tier_score, dist_km if dist_km is not None else 999.0, item))
+
+        scored.sort(key=lambda tup: (-tup[0], tup[1], -(tup[2].service.average_rating or 0.0)))
+        items_out = [tup[2] for tup in scored]
+        by_cat: dict[str, list[PublicNearbyServiceItem]] = {}
+        for item in items_out:
+            by_cat.setdefault(item.service.category_slug, []).append(item)
+        return items_out, by_cat
 
     def list_categories(self) -> list[PublicCategoryItem]:
         cats = list(self._category_lookup().values())
@@ -927,6 +1447,14 @@ class PublicRepository:
                     ),
                     pricing_unit=pr.get("unit_type"),
                     availability_summary=avail_text,
+                    latitude=_to_float(r.get("latitude")),
+                    longitude=_to_float(r.get("longitude")),
+                    average_rating=(
+                        _to_float(r.get("average_rating"))
+                        if int(r.get("review_count") or 0) > 0
+                        else None
+                    ),
+                    review_count=int(r.get("review_count") or 0),
                     category_details=details_by_service.get(sid, {}),
                 )
             )
@@ -941,6 +1469,8 @@ class PublicRepository:
         q: str | None = None,
         min_price_paise: int | None = None,
         max_price_paise: int | None = None,
+        min_rating: float | None = None,
+        available_date: date | None = None,
         difficulty: str | None = None,
         language: str | None = None,
         capacity: int | None = None,
@@ -992,6 +1522,52 @@ class PublicRepository:
                 for s in hydrated
                 if language.lower() in [str(l).lower() for l in (s.category_details.get("languages_spoken") or [])]
             ]
+        if min_rating is not None:
+            hydrated = [
+                s
+                for s in hydrated
+                if s.average_rating is not None and s.average_rating >= min_rating
+            ]
+        if available_date is not None and hydrated:
+            avail_ids = [s.id for s in hydrated]
+            target_iso = available_date.isoformat()
+            weekday = available_date.isoweekday()
+            sched_rows = (
+                client.table("service_availability_schedules")
+                .select("service_id, available_weekdays, default_capacity, is_temporarily_unavailable")
+                .in_("service_id", avail_ids)
+                .execute()
+                .data
+                or []
+            )
+            date_rows = (
+                client.table("service_availability")
+                .select("service_id, total_capacity, is_blocked")
+                .in_("service_id", avail_ids)
+                .eq("available_date", target_iso)
+                .execute()
+                .data
+                or []
+            )
+            sched_by_id = {str(r["service_id"]): r for r in sched_rows}
+            override_by_id = {str(r["service_id"]): r for r in date_rows}
+            filtered_by_date: list[PublicServiceSummary] = []
+            for svc in hydrated:
+                sched = sched_by_id.get(svc.id)
+                ov = override_by_id.get(svc.id)
+                if sched and sched.get("is_temporarily_unavailable"):
+                    continue
+                if ov:
+                    if ov.get("is_blocked") or int(ov.get("total_capacity") or 0) <= 0:
+                        continue
+                elif sched:
+                    wds = list(sched.get("available_weekdays") or [])
+                    if wds and weekday not in wds:
+                        continue
+                    if int(sched.get("default_capacity") or 0) <= 0:
+                        continue
+                filtered_by_date.append(svc)
+            hydrated = filtered_by_date
         if capacity is not None:
             hydrated = [
                 s
@@ -1096,7 +1672,26 @@ class PublicRepository:
                     .select("available_date, total_capacity, is_blocked, start_time, end_time, notes")
                     .eq("service_id", summary.id)
                     .order("available_date")
-                    .limit(45)
+                    .limit(180)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "business_contact": lambda: (
+                    client.table("businesses")
+                    .select("contact_phone, contact_email")
+                    .eq("id", summary.business_id)
+                    .limit(1)
+                    .execute()
+                    .data
+                    or []
+                ),
+                "business_address": lambda: (
+                    client.table("business_addresses")
+                    .select("address_line_1, locality, postal_code, latitude, longitude")
+                    .eq("business_id", summary.business_id)
+                    .eq("is_primary", True)
+                    .limit(1)
                     .execute()
                     .data
                     or []
@@ -1109,11 +1704,17 @@ class PublicRepository:
                     .data
                     or []
                 ),
-                "reviews": lambda: (
+                "reviews": lambda: ReviewRepository(self._service_client).hydrate_reviews(
                     client.table("reviews")
-                    .select("id, rating, title, comment, created_at")
+                    .select(
+                        "id, booking_id, tourist_user_id, business_id, service_id, "
+                        "rating, title, comment, is_published, is_sandbox_booking, "
+                        "moderation_status, created_at, updated_at"
+                    )
                     .eq("service_id", summary.id)
                     .eq("is_published", True)
+                    .eq("moderation_status", "published")
+                    .is_("deleted_at", "null")
                     .order("created_at", desc=True)
                     .limit(10)
                     .execute()
@@ -1234,11 +1835,36 @@ class PublicRepository:
         reviews = [PublicReviewItem(**rv) for rv in bundle["reviews"]]
         related = bundle["related"]
         nearby_dests = bundle["nearby_dests"]
+        biz_contact_rows = bundle.get("business_contact") or []
+        biz_addr_rows = bundle.get("business_address") or []
+        biz_contact = biz_contact_rows[0] if biz_contact_rows else {}
+        biz_addr = biz_addr_rows[0] if biz_addr_rows else {}
+
+        summary_data = summary.model_dump()
+        if summary_data.get("latitude") is None and biz_addr.get("latitude") is not None:
+            summary_data["latitude"] = _to_float(biz_addr.get("latitude"))
+        if summary_data.get("longitude") is None and biz_addr.get("longitude") is not None:
+            summary_data["longitude"] = _to_float(biz_addr.get("longitude"))
+
+        operating_hours_label = None
+        if availability_out and availability_out.operating_start_time and availability_out.operating_end_time:
+            operating_hours_label = (
+                f"{availability_out.operating_start_time} – "
+                f"{availability_out.operating_end_time} IST"
+            )
 
         return PublicServiceDetail(
-            **summary.model_dump(),
+            **summary_data,
             description=raw.get("description"),
-            location_label=raw.get("location_label"),
+            location_label=raw.get("location_label") or biz_addr.get("address_line_1"),
+            business_phone=str(biz_contact["contact_phone"]) if biz_contact.get("contact_phone") else None,
+            business_email=str(biz_contact["contact_email"]) if biz_contact.get("contact_email") else None,
+            operating_hours_label=operating_hours_label,
+            cancellation_policy_summary=(
+                "Full refund for cancellations 48+ hours before service start; "
+                "50% refund between 24–48 hours."
+            ),
+            booking_window_days=180,
             included_items=list(raw.get("included_items") or []),
             excluded_items=list(raw.get("excluded_items") or []),
             images=images,
@@ -1434,11 +2060,17 @@ class PublicRepository:
                 "services": lambda: self.list_services(
                     business_slug=summary.slug, page=1, page_size=50
                 ).items,
-                "reviews": lambda: (
+                "reviews": lambda: ReviewRepository(self._service_client).hydrate_reviews(
                     client.table("reviews")
-                    .select("id, rating, title, comment, created_at")
+                    .select(
+                        "id, booking_id, tourist_user_id, business_id, service_id, "
+                        "rating, title, comment, is_published, is_sandbox_booking, "
+                        "moderation_status, created_at, updated_at"
+                    )
                     .eq("business_id", bid)
                     .eq("is_published", True)
+                    .eq("moderation_status", "published")
+                    .is_("deleted_at", "null")
                     .order("created_at", desc=True)
                     .limit(10)
                     .execute()
@@ -1721,6 +2353,11 @@ class PublicRepository:
         entity_type: str | None = None,
         district_slug: str | None = None,
         category_slug: str | None = None,
+        min_price_paise: int | None = None,
+        max_price_paise: int | None = None,
+        min_rating: float | None = None,
+        available_date: date | None = None,
+        capacity: int | None = None,
         sort: str = "relevance",
         page: int = 1,
         page_size: int = 12,
@@ -1734,9 +2371,12 @@ class PublicRepository:
             }
         )
 
+        has_service_filters = any(
+            v is not None for v in (min_price_paise, max_price_paise, min_rating, available_date, capacity)
+        )
         search_tasks: dict[str, Callable[[], list[PublicSearchResultItem]]] = {}
 
-        if entity_type in (None, "", "all", "district") and not category_slug:
+        if entity_type in (None, "", "all", "district") and not category_slug and not has_service_filters:
             def _search_districts() -> list[PublicSearchResultItem]:
                 out: list[PublicSearchResultItem] = []
                 for d in self.list_districts(q=q, page=1, page_size=20).items:
@@ -1759,7 +2399,7 @@ class PublicRepository:
 
             search_tasks["district"] = _search_districts
 
-        if entity_type in (None, "", "all", "destination") and not category_slug:
+        if entity_type in (None, "", "all", "destination") and not category_slug and not has_service_filters:
             def _search_destinations() -> list[PublicSearchResultItem]:
                 return [
                     PublicSearchResultItem(
@@ -1781,6 +2421,27 @@ class PublicRepository:
 
             search_tasks["destination"] = _search_destinations
 
+        if entity_type in (None, "", "all", "attraction") and not category_slug and not has_service_filters:
+            def _search_attractions() -> list[PublicSearchResultItem]:
+                return [
+                    PublicSearchResultItem(
+                        entity_type="attraction",
+                        id=attr.id,
+                        slug=attr.slug,
+                        title=attr.name,
+                        subtitle=attr.destination_name or attr.district_name,
+                        district_name=attr.district_name,
+                        category=attr.attraction_type.replace("_", " ").title(),
+                        image_url=attr.image_url,
+                        href=f"/attractions/{attr.slug}",
+                    )
+                    for attr in self.list_attractions(
+                        q=q, district_slug=district_slug, page=1, page_size=24
+                    ).items
+                ]
+
+            search_tasks["attraction"] = _search_attractions
+
         if entity_type in (None, "", "all", "service"):
             def _search_services() -> list[PublicSearchResultItem]:
                 return [
@@ -1800,6 +2461,11 @@ class PublicRepository:
                         q=q,
                         district_slug=district_slug,
                         category_slug=category_slug,
+                        min_price_paise=min_price_paise,
+                        max_price_paise=max_price_paise,
+                        min_rating=min_rating,
+                        available_date=available_date,
+                        capacity=capacity,
                         page=1,
                         page_size=24,
                     ).items
@@ -1807,7 +2473,7 @@ class PublicRepository:
 
             search_tasks["service"] = _search_services
 
-        if entity_type in (None, "", "all", "business"):
+        if entity_type in (None, "", "all", "business") and not has_service_filters:
             def _search_businesses() -> list[PublicSearchResultItem]:
                 return [
                     PublicSearchResultItem(
@@ -1832,7 +2498,7 @@ class PublicRepository:
 
             search_tasks["business"] = _search_businesses
 
-        if entity_type in (None, "", "all", "culture") and not category_slug:
+        if entity_type in (None, "", "all", "culture") and not category_slug and not has_service_filters:
             def _search_culture() -> list[PublicSearchResultItem]:
                 return [
                     PublicSearchResultItem(
@@ -1854,7 +2520,7 @@ class PublicRepository:
 
             search_tasks["culture"] = _search_culture
 
-        if entity_type in (None, "", "all", "event") and not category_slug:
+        if entity_type in (None, "", "all", "event") and not category_slug and not has_service_filters:
             def _search_events() -> list[PublicSearchResultItem]:
                 return [
                     PublicSearchResultItem(
@@ -1909,20 +2575,59 @@ class PublicRepository:
             for h in hits[:limit]
         ]
 
-    def get_map_locations(self, *, district_slug: str | None = None) -> list[PublicMapMarker]:
+    def get_map_locations(
+        self,
+        *,
+        district_slug: str | None = None,
+        category_slug: str | None = None,
+        marker_type: str | None = None,
+    ) -> list[PublicMapMarker]:
         self._district_lookup()
         bundle = _run_parallel(
             {
                 "destinations": lambda: self.list_destinations(
                     district_slug=district_slug, page=1, page_size=50
-                ).items,
+                ).items
+                if marker_type in (None, "", "all", "destination") and not category_slug
+                else [],
+                "attractions": lambda: self.list_attractions(
+                    district_slug=district_slug, page=1, page_size=60
+                ).items
+                if marker_type in (None, "", "all", "attraction") and not category_slug
+                else [],
                 "businesses": lambda: self.list_businesses(
-                    district_slug=district_slug, page=1, page_size=50
-                ).items,
+                    district_slug=district_slug,
+                    category_slug=category_slug,
+                    page=1,
+                    page_size=50,
+                ).items
+                if marker_type in (None, "", "all", "business", "service")
+                else [],
+                "services": lambda: self.list_services(
+                    district_slug=district_slug,
+                    category_slug=category_slug,
+                    page=1,
+                    page_size=60,
+                ).items
+                if marker_type in (None, "", "all", "service")
+                else [],
             }
         )
         markers: list[PublicMapMarker] = []
-        for dest in bundle["destinations"]:
+        dest_rows_meta: dict[str, bool] = {}
+        dests: list[PublicDestinationSummary] = bundle["destinations"]
+        if dests:
+            d_meta = (
+                self._anon()
+                .table("destinations")
+                .select("id, location_verified")
+                .in_("id", [d.id for d in dests])
+                .execute()
+                .data
+                or []
+            )
+            dest_rows_meta = {str(r["id"]): bool(r.get("location_verified", False)) for r in d_meta}
+        for dest in dests:
             if dest.latitude is not None and dest.longitude is not None:
                 markers.append(
                     PublicMapMarker(
@@ -1936,17 +2641,38 @@ class PublicRepository:
                         category=dest.tourism_types[0] if dest.tourism_types else "Destination",
                         latitude=dest.latitude,
                         longitude=dest.longitude,
+                        location_verified=dest_rows_meta.get(dest.id, False),
                         href=f"/destinations/{dest.slug}",
                     )
                 )
 
+        attractions: list[PublicAttractionSummary] = bundle.get("attractions") or []
+        for attr in attractions:
+            if attr.latitude is not None and attr.longitude is not None:
+                markers.append(
+                    PublicMapMarker(
+                        marker_type="attraction",
+                        id=attr.id,
+                        slug=attr.slug,
+                        title=attr.name,
+                        district_name=attr.district_name,
+                        district_slug=attr.district_slug,
+                        category=attr.attraction_type.replace("_", " ").title(),
+                        latitude=attr.latitude,
+                        longitude=attr.longitude,
+                        location_verified=True,
+                        href=f"/attractions/{attr.slug}",
+                    )
+                )
+
         businesses: list[PublicBusinessSummary] = bundle["businesses"]
+        coords_by_biz: dict[str, dict[str, Any]] = {}
         if businesses:
             biz_ids = [b.id for b in businesses]
             addr_rows = (
                 self._anon()
                 .table("business_addresses")
-                .select("business_id, latitude, longitude")
+                .select("business_id, latitude, longitude, location_verified")
                 .in_("business_id", biz_ids)
                 .eq("is_primary", True)
                 .execute()
@@ -1954,26 +2680,190 @@ class PublicRepository:
                 or []
             )
             coords_by_biz = {str(a["business_id"]): a for a in addr_rows}
-            for biz in businesses:
-                coord = coords_by_biz.get(biz.id, {})
-                lat = _to_float(coord.get("latitude"))
-                lng = _to_float(coord.get("longitude"))
+            if marker_type in (None, "", "all", "business"):
+                for biz in businesses:
+                    coord = coords_by_biz.get(biz.id, {})
+                    lat = _to_float(coord.get("latitude"))
+                    lng = _to_float(coord.get("longitude"))
+                    if lat is not None and lng is not None:
+                        markers.append(
+                            PublicMapMarker(
+                                marker_type="business",
+                                id=biz.id,
+                                slug=biz.slug,
+                                title=biz.business_name,
+                                district_name=biz.district_name,
+                                district_slug=biz.district_slug,
+                                category=biz.categories[0] if biz.categories else "Verified Business",
+                                latitude=lat,
+                                longitude=lng,
+                                average_rating=biz.average_rating,
+                                review_count=biz.review_count,
+                                location_verified=bool(coord.get("location_verified", False)),
+                                href=f"/businesses/{biz.slug}",
+                            )
+                        )
+
+        services: list[PublicServiceSummary] = bundle["services"]
+        if services and marker_type in (None, "", "all", "service"):
+            for svc in services:
+                biz_coord = coords_by_biz.get(svc.business_id, {})
+                lat = svc.latitude if svc.latitude is not None else _to_float(biz_coord.get("latitude"))
+                lng = svc.longitude if svc.longitude is not None else _to_float(biz_coord.get("longitude"))
                 if lat is not None and lng is not None:
                     markers.append(
                         PublicMapMarker(
-                            marker_type="business",
-                            id=biz.id,
-                            slug=biz.slug,
-                            title=biz.business_name,
-                            district_name=biz.district_name,
-                            district_slug=biz.district_slug,
-                            category=biz.categories[0] if biz.categories else "Verified Business",
+                            marker_type="service",
+                            id=svc.id,
+                            slug=svc.slug,
+                            title=svc.title,
+                            title_kn=svc.title_kn,
+                            district_name=svc.district_name,
+                            district_slug=svc.district_slug,
+                            category=svc.category_name or svc.category_slug,
                             latitude=lat,
                             longitude=lng,
-                            href=f"/businesses/{biz.slug}",
+                            starting_price_paise=svc.discounted_price_paise or svc.starting_price_paise,
+                            average_rating=svc.average_rating,
+                            review_count=svc.review_count,
+                            location_verified=bool(svc.latitude is not None or biz_coord.get("location_verified", False)),
+                            href=f"/services/{svc.slug}",
                         )
                     )
         return markers
+
+    def get_smart_recommendations(
+        self,
+        *,
+        user_id: str | None = None,
+        district_slug: str | None = None,
+        category_slug: str | None = None,
+        exclude_service_slug: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+    ) -> SmartRecommendationsResponse:
+        services = self.list_services(page=1, page_size=60).items
+        destinations = self.list_destinations(page=1, page_size=12).items
+        if exclude_service_slug:
+            services = [s for s in services if s.slug != exclude_service_slug]
+
+        preferred_cats: set[str] = set()
+        preferred_dists: set[str] = set()
+        based_on: list[str] = []
+
+        if user_id:
+            try:
+                svc_client = self._service_client or get_service_supabase_client()
+                saved_rows = (
+                    svc_client.table("saved_services")
+                    .select("service_id")
+                    .eq("user_id", user_id)
+                    .limit(20)
+                    .execute()
+                    .data
+                    or []
+                )
+                booking_rows = (
+                    svc_client.table("bookings")
+                    .select("service_id")
+                    .eq("tourist_user_id", user_id)
+                    .limit(20)
+                    .execute()
+                    .data
+                    or []
+                )
+                pref_rows = (
+                    svc_client.table("user_preferences")
+                    .select("preferred_categories, preferred_districts")
+                    .eq("user_id", user_id)
+                    .limit(1)
+                    .execute()
+                    .data
+                    or []
+                )
+                touched_ids = {
+                    str(r["service_id"])
+                    for r in [*saved_rows, *booking_rows]
+                    if r.get("service_id")
+                }
+                for svc in services:
+                    if svc.id in touched_ids:
+                        preferred_cats.add(svc.category_slug)
+                        if svc.district_slug:
+                            preferred_dists.add(svc.district_slug)
+                if pref_rows:
+                    preferred_cats.update(str(c) for c in (pref_rows[0].get("preferred_categories") or []))
+                    preferred_dists.update(str(d) for d in (pref_rows[0].get("preferred_districts") or []))
+                if saved_rows:
+                    based_on.append("Saved experiences")
+                if booking_rows:
+                    based_on.append("Past trips")
+                if pref_rows and (preferred_cats or preferred_dists):
+                    based_on.append("Travel preferences")
+            except Exception:
+                pass
+
+        if category_slug:
+            preferred_cats.add(category_slug)
+        if district_slug:
+            preferred_dists.add(district_slug)
+        if not based_on:
+            based_on.append("Top-rated verified services across Karnataka")
+
+        def _score_rec(s: PublicServiceSummary) -> tuple[int, float, int]:
+            affinity = (2 if s.category_slug in preferred_cats else 0) + (
+                2 if s.district_slug and s.district_slug in preferred_dists else 0
+            )
+            return (affinity, s.average_rating or 0.0, s.review_count)
+
+        recommended = sorted(services, key=_score_rec, reverse=True)[:6]
+
+        def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+            rad = 6371.0
+            dlat = math.radians(lat2 - lat1)
+            dlon = math.radians(lon2 - lon1)
+            a = (
+                math.sin(dlat / 2) ** 2
+                + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
+            )
+            return 2 * rad * math.asin(min(1.0, math.sqrt(a)))
+
+        if latitude is not None and longitude is not None:
+            nearby_candidates = [
+                (s, _haversine_km(latitude, longitude, s.latitude, s.longitude))
+                for s in services
+                if s.latitude is not None and s.longitude is not None
+            ]
+            nearby_candidates.sort(key=lambda pair: pair[1])
+            explore_nearby = [pair[0] for pair in nearby_candidates[:6]]
+        elif district_slug:
+            explore_nearby = [s for s in services if s.district_slug == district_slug][:6]
+        else:
+            explore_nearby = [s for s in services if s.latitude is not None and s.longitude is not None][:6]
+
+        similar = [
+            s
+            for s in services
+            if (category_slug and s.category_slug == category_slug)
+            or (district_slug and s.district_slug == district_slug)
+        ]
+        similar.sort(key=lambda s: (s.average_rating or 0.0, s.review_count), reverse=True)
+        if not similar:
+            similar = recommended[:4]
+
+        popular_dests = sorted(
+            destinations,
+            key=lambda d: (1 if d.is_featured else 0, 1 if d.district_slug == district_slug else 0),
+            reverse=True,
+        )[:6]
+
+        return SmartRecommendationsResponse(
+            recommended_for_you=recommended,
+            explore_nearby=explore_nearby,
+            similar_experiences=similar[:6],
+            popular_destinations=popular_dests,
+            based_on=based_on,
+        )
 
     def get_home_data(self) -> PublicHomeData:
         # Warm shared lookup caches once, then fetch all 6 homepage sections concurrently

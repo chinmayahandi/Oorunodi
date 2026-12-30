@@ -30,6 +30,7 @@ AssetScope = Literal[
     "service_cover",
     "service_gallery",
     "destination_image",
+    "review_image",
 ]
 
 DocumentType = Literal[
@@ -265,6 +266,9 @@ def build_cloudinary_folder(
             return f"{root}/businesses/{business_id}/services/{service_id}/gallery"
         return f"{root}/businesses/{business_id}/services/{service_id}/images"
 
+    if scope == "review_image":
+        return f"{root}/reviews/{user_id}/images"
+
     if not district_id or not destination_id:
         raise AppException(
             message="district_id and destination_id are required for destination images.",
@@ -419,7 +423,7 @@ def check_cloudinary_health(settings: Settings | None = None) -> IntegrationHeal
 
     try:
         configure_cloudinary(cfg)
-        cloudinary.api.ping()
+        cloudinary.api.ping(timeout=3)
         return IntegrationHealthResult(
             configured=True,
             connected=True,

@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+import httpx
 from postgrest.exceptions import APIError as PostgrestAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -169,8 +170,34 @@ def register_exception_handlers(app: FastAPI, settings: Settings) -> None:
             settings=settings,
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             code="DATABASE_UNAVAILABLE",
-            message="Unable to complete the database operation right now. Please try again shortly.",
+            message="OoruNodi is temporarily unavailable. Please try again shortly.",
             details={"pg_code": pg_code} if not settings.is_production and pg_code else None,
+        )
+
+    @app.exception_handler(httpx.TimeoutException)
+    async def handle_upstream_timeout(
+        request: Request, exc: httpx.TimeoutException
+    ) -> JSONResponse:
+        logger.warning("Upstream request timeout (%s) on %s %s", type(exc).__name__, request.method, request.url.path)
+        return _build_error_response(
+            request=request,
+            settings=settings,
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            code="REQUEST_TIMEOUT",
+            message="Your connection is taking longer than expected. Please try again.",
+        )
+
+    @app.exception_handler(httpx.TransportError)
+    async def handle_upstream_transport_error(
+        request: Request, exc: httpx.TransportError
+    ) -> JSONResponse:
+        logger.warning("Upstream transport failure (%s) on %s %s", type(exc).__name__, request.method, request.url.path)
+        return _build_error_response(
+            request=request,
+            settings=settings,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="DATABASE_UNAVAILABLE",
+            message="OoruNodi is temporarily unavailable. Please try again shortly.",
         )
 
     @app.exception_handler(Exception)
@@ -184,6 +211,6 @@ def register_exception_handlers(app: FastAPI, settings: Settings) -> None:
             settings=settings,
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             code="INTERNAL_SERVER_ERROR",
-            message="An unexpected internal error occurred. Please try again later.",
+            message="Something went wrong. Please try again.",
             details=details,
         )

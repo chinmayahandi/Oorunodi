@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   BedDouble,
   Calendar,
@@ -23,8 +23,13 @@ import {
   XCircle,
 } from "lucide-react";
 
+import {
+  BookingConfirmationExperience,
+  type ConfirmationViewState,
+} from "@/components/booking/BookingConfirmationExperience";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
+import { PaymentStatusMessage } from "@/components/common/PaymentStatusMessage";
 import {
   TouristGuardShell,
   type TouristSessionContextValue,
@@ -34,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { openCashfreeSandboxCheckout } from "@/lib/cashfree";
+import { getUserFriendlyErrorMessage, STANDARD_ERROR_MESSAGES } from "@/lib/error-handler";
 import { formatPaiseToInr } from "@/lib/i18n";
 import {
   cancelBooking,
@@ -85,7 +91,18 @@ function isQrValidForCheckin(bk: BookingDetailOut): boolean {
   return Boolean(validTripState && bk.ticket?.qr_svg && bk.ticket.status === "issued");
 }
 
+function canRetryBookingPayment(bk: BookingDetailOut | null): boolean {
+  return Boolean(
+    bk &&
+    bk.status === "awaiting_payment" &&
+    !bk.payments.some(
+      (p) => p.status === "created" || p.status === "pending" || p.status === "captured"
+    )
+  );
+}
+
 function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
+  const router = useRouter();
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const orderIdFromUrl = searchParams.get("order_id");
@@ -99,6 +116,13 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<BookingDetailOut | null>(null);
+  const [confirmationOverlay, setConfirmationOverlay] = useState<{
+    state: ConfirmationViewState;
+    booking: BookingDetailOut | null;
+    celebrateOnce?: boolean;
+    canRetry?: boolean;
+    message?: string | null;
+  } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -123,11 +147,33 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
       setStatusCounts(res.data.status_counts ?? {});
       setTotalPages(activeTab === "upcoming" ? 1 : Math.max(1, res.data.total_pages));
 
+      let openConfirmedOverlayFor: BookingDetailOut | null = null;
+      if (bookingIdFromUrl && !orderIdFromUrl) {
+        const matched = rawItems.find((row) => row.id === bookingIdFromUrl);
+        if (matched && (matched.payment_status_snapshot === "captured" || matched.status === "confirmed")) {
+          try {
+            if (window.sessionStorage.getItem(`oorunodi_celebrate_${matched.id}`) === "1") {
+              openConfirmedOverlayFor = matched;
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      if (openConfirmedOverlayFor) {
+        setConfirmationOverlay({
+          state: "confirmed",
+          booking: openConfirmedOverlayFor,
+          celebrateOnce: true,
+        });
+      }
+
       setSelectedTrip((prev) => {
         if (prev) {
           return rawItems.find((row) => row.id === prev.id) ?? prev;
         }
-        if (bookingIdFromUrl) {
+        if (bookingIdFromUrl && !openConfirmedOverlayFor) {
           return rawItems.find((row) => row.id === bookingIdFromUrl) ?? null;
         }
         return null;
@@ -137,7 +183,7 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, activeTab, page, bookingIdFromUrl]);
+  }, [accessToken, activeTab, page, bookingIdFromUrl, orderIdFromUrl]);
 
   useEffect(() => {
     void loadBookings();
@@ -147,24 +193,48 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
   useEffect(() => {
     if (!orderIdFromUrl) return;
     setBusyId(orderIdFromUrl);
+    setConfirmationOverlay({ state: "verifying", booking: null });
     verifyCashfreeOrder(accessToken, orderIdFromUrl)
       .then((res) => {
-        setSelectedTrip(res.data);
+        const verified = res.data;
+        const isPaid =
+          verified.payment_status_snapshot === "captured" || verified.status === "confirmed";
+        const isPending = verified.payments.some(
+          (p) => p.status === "created" || p.status === "pending"
+        );
+        if (isPaid) {
+          setConfirmationOverlay({
+            state: "confirmed",
+            booking: verified,
+            celebrateOnce: true,
+          });
+        } else if (isPending) {
+          setConfirmationOverlay({ state: "pending", booking: verified });
+        } else {
+          setConfirmationOverlay({
+            state: "failed",
+            booking: verified,
+            canRetry: canRetryBookingPayment(verified),
+          });
+        }
         toast({
-          title:
-            res.data.payment_status_snapshot === "captured"
-              ? `Trip Confirmed (${res.data.booking_ref})`
-              : "Payment Status Checked",
-          description:
-            res.data.payment_status_snapshot === "captured"
-              ? "Cashfree Sandbox payment verified. Your QR voucher is ready."
-              : `Current booking state: ${res.data.status.replace(/_/g, " ")}.`,
-          variant: res.data.payment_status_snapshot === "captured" ? "success" : "default",
+          title: isPaid ? `Trip Confirmed (${verified.booking_ref})` : "Payment Status Checked",
+          description: isPaid
+            ? "Cashfree Sandbox payment verified. Your QR voucher is ready."
+            : `Current booking state: ${verified.status.replace(/_/g, " ")}.`,
+          variant: isPaid ? "success" : "default",
         });
         void loadBookings();
       })
       .catch((err) => {
-        setErrorMsg(err instanceof Error ? err.message : "Payment verification failed.");
+        const msg = getUserFriendlyErrorMessage(err, "payment");
+        setConfirmationOverlay({
+          state: "failed",
+          booking: null,
+          canRetry: false,
+          message: msg,
+        });
+        setErrorMsg(msg);
       })
       .finally(() => setBusyId(null));
   }, [accessToken, orderIdFromUrl, loadBookings, toast]);
@@ -179,24 +249,45 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
       if (checkout.error) {
         toast({ title: "Checkout incomplete", description: checkout.error });
       }
+      setConfirmationOverlay({ state: "verifying", booking: bk });
       const verified = await verifyCashfreeOrder(accessToken, order_id);
       setItems((prev) => prev.map((row) => (row.id === bk.id ? verified.data : row)));
-      setSelectedTrip(verified.data);
-      if (verified.data.payment_status_snapshot === "captured") {
+      if (
+        verified.data.payment_status_snapshot === "captured" ||
+        verified.data.status === "confirmed"
+      ) {
+        setConfirmationOverlay({
+          state: "confirmed",
+          booking: verified.data,
+          celebrateOnce: true,
+        });
         toast({
           title: `Payment Verified (${bk.booking_ref})`,
           description: "Your trip is confirmed and QR voucher is ready.",
           variant: "success",
         });
-      } else {
+      } else if (
+        verified.data.payments.some((p) => p.status === "created" || p.status === "pending")
+      ) {
+        setConfirmationOverlay({ state: "pending", booking: verified.data });
         toast({
-          title: "Payment not completed yet",
-          description: "Retry Cashfree Sandbox checkout before the hold expires.",
+          title: "Payment verification in progress",
+          description: STANDARD_ERROR_MESSAGES.paymentPending,
+        });
+      } else {
+        setConfirmationOverlay({
+          state: "failed",
+          booking: verified.data,
+          canRetry: canRetryBookingPayment(verified.data),
         });
       }
       await loadBookings();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not start Cashfree checkout.");
+      const msg = getUserFriendlyErrorMessage(err, "payment");
+      setConfirmationOverlay((prev) =>
+        prev ? { state: "failed", booking: bk, canRetry: canRetryBookingPayment(bk), message: msg } : null
+      );
+      setErrorMsg(msg);
     } finally {
       setBusyId(null);
     }
@@ -206,12 +297,40 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
     const latestOrder = bk.payments.find((p) => p.provider_order_id)?.provider_order_id;
     if (!latestOrder) return;
     setBusyId(bk.id);
+    setErrorMsg(null);
+    setConfirmationOverlay({ state: "verifying", booking: bk });
     try {
       const verified = await verifyCashfreeOrder(accessToken, latestOrder);
-      setSelectedTrip(verified.data);
+      if (
+        verified.data.payment_status_snapshot === "captured" ||
+        verified.data.status === "confirmed"
+      ) {
+        setConfirmationOverlay({
+          state: "confirmed",
+          booking: verified.data,
+          celebrateOnce: true,
+        });
+        toast({
+          title: `Payment Verified (${verified.data.booking_ref})`,
+          description: "Your booking is confirmed and QR voucher is ready.",
+          variant: "success",
+        });
+      } else if (
+        verified.data.payments.some((p) => p.status === "created" || p.status === "pending")
+      ) {
+        setConfirmationOverlay({ state: "pending", booking: verified.data });
+      } else {
+        setConfirmationOverlay({
+          state: "failed",
+          booking: verified.data,
+          canRetry: canRetryBookingPayment(verified.data),
+        });
+      }
       await loadBookings();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Verification failed.");
+      const msg = getUserFriendlyErrorMessage(err, "payment");
+      setConfirmationOverlay({ state: "failed", booking: bk, canRetry: false, message: msg });
+      setErrorMsg(msg);
     } finally {
       setBusyId(null);
     }
@@ -263,7 +382,13 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
         </Badge>
       </div>
 
-      {errorMsg && <ErrorState title="Trip Action Error" message={errorMsg} />}
+      {errorMsg && (
+        <ErrorState
+          title="Could not complete request"
+          message={errorMsg}
+          onRetry={() => void loadBookings()}
+        />
+      )}
 
       {/* Horizontal Filter Pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap">
@@ -278,11 +403,10 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
                 setActiveTab(tab.value);
                 setPage(1);
               }}
-              className={`min-h-[38px] shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                active
-                  ? "border-[#126B45] bg-[#126B45] text-white"
-                  : "border-[#E2E8F0] bg-white text-[#172B24] hover:bg-slate-50"
-              }`}
+              className={`min-h-[38px] shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${active
+                ? "border-[#126B45] bg-[#126B45] text-white"
+                : "border-[#E2E8F0] bg-white text-[#172B24] hover:bg-slate-50"
+                }`}
             >
               {tab.label}
               {count !== undefined && count > 0 ? ` (${count})` : ""}
@@ -417,6 +541,80 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
         </div>
       )}
 
+      {/* Premium Payment & Booking Confirmation Overlay */}
+      {confirmationOverlay && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Booking confirmation status"
+          className="oon-fade-in fixed inset-0 z-50 overflow-y-auto bg-[#F8FAF9]/95 px-4 py-6 pb-20 backdrop-blur-xs sm:py-10"
+        >
+          <div className="mx-auto mb-3 flex w-full max-w-2xl justify-end">
+            <button
+              type="button"
+              aria-label="Close confirmation screen"
+              onClick={() => {
+                if (confirmationOverlay.booking) {
+                  setSelectedTrip(confirmationOverlay.booking);
+                }
+                setConfirmationOverlay(null);
+              }}
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <BookingConfirmationExperience
+            state={confirmationOverlay.state}
+            booking={confirmationOverlay.booking}
+            celebrateOnce={confirmationOverlay.celebrateOnce}
+            canRetryPayment={confirmationOverlay.canRetry}
+            busy={busyId !== null}
+            statusMessage={confirmationOverlay.message}
+            onCheckStatus={
+              confirmationOverlay.booking
+                ? () => void handleVerifyLatestOrder(confirmationOverlay.booking!)
+                : undefined
+            }
+            onRetryPayment={
+              confirmationOverlay.booking && confirmationOverlay.canRetry
+                ? () => void handlePayNow(confirmationOverlay.booking!)
+                : undefined
+            }
+            onViewTrip={() => {
+              if (confirmationOverlay.booking) {
+                setSelectedTrip(confirmationOverlay.booking);
+              }
+              setConfirmationOverlay(null);
+            }}
+            onDownloadVoucher={
+              confirmationOverlay.booking
+                ? () =>
+                  void downloadVoucherPdf(
+                    accessToken,
+                    confirmationOverlay.booking!.id,
+                    confirmationOverlay.booking!.booking_ref
+                  )
+                : undefined
+            }
+            onDownloadReceipt={
+              confirmationOverlay.booking
+                ? () =>
+                  void downloadReceiptPdf(
+                    accessToken,
+                    confirmationOverlay.booking!.id,
+                    confirmationOverlay.booking!.booking_ref
+                  )
+                : undefined
+            }
+            onContinueExploring={() => {
+              setConfirmationOverlay(null);
+              router.push("/explore");
+            }}
+          />
+        </div>
+      )}
+
       {/* Trip Detail Bottom Sheet / Modal */}
       {selectedTrip && (
         <div
@@ -478,7 +676,7 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
                   <p className="font-semibold text-[#172B24]">
                     {selectedTrip.service_start_date ?? "Scheduled"}
                     {selectedTrip.service_end_date &&
-                    selectedTrip.service_end_date !== selectedTrip.service_start_date
+                      selectedTrip.service_end_date !== selectedTrip.service_start_date
                       ? ` to ${selectedTrip.service_end_date}`
                       : ""}
                   </p>
@@ -512,13 +710,13 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
                     <div className="space-y-1 py-2">
                       <p className="font-semibold text-[#172B24]">
                         {selectedTrip.ticket.status === "used" ||
-                        selectedTrip.status === "completed"
+                          selectedTrip.status === "completed"
                           ? "QR Voucher Redeemed"
                           : "QR Voucher Inactive"}
                       </p>
                       <p className="text-[11px] text-[#64748B]">
                         {selectedTrip.ticket.status === "used" ||
-                        selectedTrip.status === "completed"
+                          selectedTrip.status === "completed"
                           ? "This pass has already been verified at check-in."
                           : "Cancelled or expired bookings cannot be used for check-in."}
                       </p>
@@ -547,19 +745,46 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
                 </div>
               )}
 
+              {/* Payment Pending / Failed Safety Status */}
+              {selectedTrip.status === "awaiting_payment" &&
+                selectedTrip.payments.some(
+                  (p) => p.status === "created" || p.status === "pending"
+                ) && (
+                  <PaymentStatusMessage
+                    state="pending_verification"
+                    checking={busyId === selectedTrip.id}
+                    onCheckStatus={() => void handleVerifyLatestOrder(selectedTrip)}
+                  />
+                )}
+              {selectedTrip.status === "awaiting_payment" &&
+                selectedTrip.payments.length > 0 &&
+                !selectedTrip.payments.some(
+                  (p) => p.status === "created" || p.status === "pending" || p.status === "captured"
+                ) && (
+                  <PaymentStatusMessage
+                    state="failed"
+                    checking={busyId === selectedTrip.id}
+                    onRetryPayment={() => void handlePayNow(selectedTrip)}
+                  />
+                )}
+
               {/* Contextual Actions */}
               <div className="flex flex-wrap gap-2">
                 {selectedTrip.status === "awaiting_payment" && (
                   <>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={busyId === selectedTrip.id}
-                      onClick={() => void handlePayNow(selectedTrip)}
-                    >
-                      <CreditCard className="size-3.5" />
-                      Pay with Cashfree
-                    </Button>
+                    {!selectedTrip.payments.some(
+                      (p) => p.status === "created" || p.status === "pending"
+                    ) && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={busyId === selectedTrip.id}
+                          onClick={() => void handlePayNow(selectedTrip)}
+                        >
+                          <CreditCard className="size-3.5" />
+                          Pay with Cashfree
+                        </Button>
+                      )}
                     {selectedTrip.payments.length > 0 && (
                       <Button
                         size="sm"
@@ -568,7 +793,7 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
                         onClick={() => void handleVerifyLatestOrder(selectedTrip)}
                       >
                         <RefreshCw className="size-3.5" />
-                        Verify Status
+                        Check Payment Status
                       </Button>
                     )}
                   </>
@@ -612,16 +837,16 @@ function TouristBookingsContent({ accessToken }: TouristSessionContextValue) {
                 {(selectedTrip.status === "awaiting_payment" ||
                   selectedTrip.status === "confirmed" ||
                   selectedTrip.status === "awaiting_business_approval") && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-red-600 hover:text-red-700"
-                    onClick={() => setCancelOpen((prev) => !prev)}
-                  >
-                    <XCircle className="size-3.5" />
-                    Cancel Trip
-                  </Button>
-                )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => setCancelOpen((prev) => !prev)}
+                    >
+                      <XCircle className="size-3.5" />
+                      Cancel Trip
+                    </Button>
+                  )}
               </div>
 
               {cancelOpen && (

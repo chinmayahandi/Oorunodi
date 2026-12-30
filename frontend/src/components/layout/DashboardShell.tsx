@@ -29,6 +29,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Star,
   Store,
   Ticket,
   User,
@@ -66,6 +67,7 @@ const ICON_COMPONENTS: Record<string, React.ComponentType<{ className?: string }
   Receipt,
   Settings,
   Sparkles,
+  Star,
   Briefcase,
   Package,
   Ticket,
@@ -77,6 +79,7 @@ const DASHBOARD_ROOTS = new Set(["/admin", "/business", "/tourist"]);
 const TOURIST_SECONDARY_HEADERS: Record<string, { title: string; backHref: string }> = {
   "/tourist/payments": { title: "Payment History", backHref: "/tourist" },
   "/tourist/profile": { title: "My Profile", backHref: "/tourist" },
+  "/tourist/reviews": { title: "My Reviews", backHref: "/tourist" },
   "/tourist/notifications": { title: "Notifications", backHref: "/tourist" },
   "/tourist/settings": { title: "Account & Security", backHref: "/tourist" },
 };
@@ -145,7 +148,7 @@ export function DashboardShell({
   const handleSignOut = async () => {
     setAccountMenuOpen(false);
     await signOut();
-    router.push("/login");
+    router.replace("/");
     router.refresh();
   };
 

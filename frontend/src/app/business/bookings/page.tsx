@@ -9,6 +9,7 @@ import {
   Loader2,
   QrCode,
   ScanLine,
+  Search,
 } from "lucide-react";
 
 import {
@@ -51,6 +52,8 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
   const [businesses, setBusinesses] = useState<BusinessSummary[]>([]);
   const [businessId, setBusinessId] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
   const [items, setItems] = useState<BookingDetailOut[]>([]);
   const [calendarItems, setCalendarItems] = useState<OwnerServiceCalendarItemOut[]>([]);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
@@ -62,6 +65,7 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
   const [qrTokenInput, setQrTokenInput] = useState("");
   const [manualRefInput, setManualRefInput] = useState("");
   const [verifyingQr, setVerifyingQr] = useState(false);
+  const [lastVerifiedBookingRef, setLastVerifiedBookingRef] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -163,6 +167,7 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
       });
       setQrTokenInput("");
       setManualRefInput("");
+      setLastVerifiedBookingRef(res.data.booking_ref);
       toast({
         title: `Verified ${res.data.booking_ref}`,
         description: "Check-in succeeded. Booking marked In Progress.",
@@ -243,11 +248,10 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
                   {svc.upcoming_days.map((d) => (
                     <div
                       key={d.date}
-                      className={`rounded-md border px-2 py-1.5 text-[11px] ${
-                        d.is_blocked || !d.is_available
-                          ? "border-slate-200 bg-slate-100 text-slate-500"
-                          : "border-emerald-200 bg-emerald-50/60 text-slate-800"
-                      }`}
+                      className={`rounded-md border px-2 py-1.5 text-[11px] ${d.is_blocked || !d.is_available
+                        ? "border-slate-200 bg-slate-100 text-slate-500"
+                        : "border-emerald-200 bg-emerald-50/60 text-slate-800"
+                        }`}
                     >
                       <p className="font-semibold">
                         {d.weekday} {d.date.slice(8)}
@@ -292,6 +296,19 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
               <video ref={videoRef} className="max-h-56 w-full object-cover" muted playsInline />
             </div>
           )}
+          {lastVerifiedBookingRef && (
+            <div
+              role="status"
+              className="oon-fade-up flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-[#064E3B]"
+            >
+              <CheckCircle2 className="oon-pop-subtle size-4 shrink-0 text-[#126B45]" />
+              <span>
+                Check-in verified for{" "}
+                <span className="font-mono font-bold">{lastVerifiedBookingRef}</span>. Booking marked
+                In Progress.
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="space-y-1 md:col-span-5">
               <Label htmlFor="qr-token-input">Scanned QR Token</Label>
@@ -333,35 +350,32 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
       </DashboardPanel>
 
       {/* Filters */}
-      <DashboardPanel contentClassName="p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            {STATUS_FILTERS.map((f) => {
-              const cnt = f.value === "all" ? undefined : statusCounts[f.value] ?? 0;
-              const active = statusFilter === f.value;
-              return (
-                <button
-                  key={f.value}
-                  type="button"
-                  onClick={() => setStatusFilter(f.value)}
-                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "border-[#126B45] bg-[#126B45] text-white"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {f.label}
-                  {cnt !== undefined ? ` (${cnt})` : ""}
-                </button>
-              );
-            })}
+      <DashboardPanel contentClassName="p-4 space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#5C7065]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search ref, guest, or service..."
+              aria-label="Search bookings"
+              className="h-9 w-full rounded-xl border border-[#DCE5DE] bg-[#FAF7F0] pr-3 pl-8 text-xs text-[#172B24] placeholder:text-[#7B8982] focus:border-[#064E3B] focus:bg-white focus:outline-none"
+            />
           </div>
-          {businesses.length > 1 && (
+          <Input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            aria-label="Filter by booking date"
+            className="h-9 text-xs"
+          />
+          {businesses.length > 1 ? (
             <select
               value={businessId}
               onChange={(e) => setBusinessId(e.target.value)}
               aria-label="Filter by business"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800"
+              className="h-9 rounded-xl border border-[#DCE5DE] bg-white px-3 text-xs text-[#172B24]"
             >
               <option value="all">All Owned Businesses</option>
               {businesses.map((b) => (
@@ -370,113 +384,287 @@ function BusinessBookingsContent({ accessToken }: BusinessSessionContextValue) {
                 </option>
               ))}
             </select>
+          ) : (
+            <div />
           )}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {STATUS_FILTERS.map((f) => {
+            const cnt = f.value === "all" ? undefined : statusCounts[f.value] ?? 0;
+            const active = statusFilter === f.value;
+            return (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setStatusFilter(f.value)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  active
+                    ? "border-[#064E3B] bg-[#064E3B] text-white"
+                    : "border-[#E4DEC9] bg-white text-[#35473E] hover:bg-[#FAF7F0]"
+                }`}
+              >
+                {f.label}
+                {cnt !== undefined ? ` (${cnt})` : ""}
+              </button>
+            );
+          })}
         </div>
       </DashboardPanel>
 
-      {loading ? (
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-6 text-xs text-slate-500">
-          <Loader2 className="size-4 animate-spin text-[#126B45]" />
-          Loading bookings...
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No bookings match this filter"
-          description="Confirmed instant customer bookings appear automatically after Cashfree payment verification."
-          icon={<QrCode className="size-6" />}
-        />
-      ) : (
-        <div className="space-y-3">
-          {items.map((bk) => (
-            <DashboardPanel
-              key={bk.id}
-              title={`${bk.booking_ref} — ${bk.service_title ?? "Service"}`}
-              description={`Customer: ${bk.tourist_name ?? "Traveler"} (${bk.tourist_phone ?? bk.tourist_email ?? ""}) · Date: ${bk.service_start_date ?? ""}`}
-              actions={
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge
-                    variant={
-                      bk.status === "confirmed" || bk.status === "completed" || bk.status === "in_progress"
-                        ? "forest"
-                        : bk.status === "awaiting_payment"
-                          ? "gold"
-                          : "sunset"
-                    }
-                    className="capitalize"
-                  >
-                    {bk.status.replace(/_/g, " ")}
-                  </Badge>
-                  <Badge variant="neutral" className="capitalize">
-                    Pay: {bk.payment_status_snapshot}
-                  </Badge>
-                  {bk.refund_status_snapshot !== "none" && (
-                    <Badge variant="gold" className="capitalize">
-                      Refund: {bk.refund_status_snapshot.replace(/_/g, " ")}
-                    </Badge>
-                  )}
-                </div>
-              }
-            >
-              <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 sm:grid-cols-4">
-                  <div>
-                    <p className="text-[11px] text-slate-500">Booking Value</p>
-                    <p className="font-bold text-slate-900">{formatPaiseToInr(bk.total_paise)}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-500">Partner Earnings</p>
-                    <p className="font-bold text-[#126B45]">
-                      {formatPaiseToInr(bk.business_earnings_paise)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-500">Units / Guests</p>
-                    <p className="font-medium text-slate-800">
-                      {bk.quantity} unit(s) · {bk.guest_count} guest(s)
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-500">Settlement</p>
-                    <p className="font-medium text-slate-800 capitalize">
-                      {bk.settlement_status_snapshot.replace(/_/g, " ")}
-                    </p>
-                  </div>
-                </div>
+      {(() => {
+        const q = searchQuery.trim().toLowerCase();
+        const visibleItems = items.filter((bk) => {
+          if (dateFilter && bk.service_start_date !== dateFilter) return false;
+          if (!q) return true;
+          const hay = [
+            bk.booking_ref,
+            bk.tourist_name ?? "",
+            bk.tourist_phone ?? "",
+            bk.tourist_email ?? "",
+            bk.service_title ?? "",
+          ]
+            .join(" ")
+            .toLowerCase();
+          return hay.includes(q);
+        });
 
-                <div className="flex flex-wrap gap-2">
-                  {bk.status === "confirmed" && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={verifyingQr}
-                      onClick={() => void handleVerifyQr(undefined, bk.booking_ref)}
-                    >
-                      <ScanLine className="size-3.5" />
-                      Check In (Ref)
-                    </Button>
-                  )}
+        if (loading) {
+          return (
+            <div className="flex items-center gap-2 rounded-2xl border border-[#E4DEC9] bg-white p-6 text-xs text-[#5C7065]">
+              <Loader2 className="size-4 animate-spin text-[#126B45]" />
+              Loading bookings...
+            </div>
+          );
+        }
 
-                  {(bk.status === "confirmed" || bk.status === "in_progress") && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={busyId === bk.id}
-                      onClick={() => void handleComplete(bk)}
-                    >
-                      {busyId === bk.id ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="size-3.5" />
+        if (visibleItems.length === 0) {
+          return (
+            <EmptyState
+              title="No bookings match this filter"
+              description="Confirmed instant customer bookings appear automatically after Cashfree payment verification."
+              icon={<QrCode className="size-6" />}
+            />
+          );
+        }
+
+        return (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E4DEC9] bg-white lg:block">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#EDE8D8] bg-[#FAF7F0] text-[11px] font-semibold text-[#5C7065] uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Booking</th>
+                    <th className="px-4 py-3">Service</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Dates &amp; Guests</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Total / Comm / Net</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDE8D8]">
+                  {visibleItems.map((bk) => (
+                    <tr key={bk.id} className="hover:bg-[#FAF7F0]/50">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#064E3B] whitespace-nowrap">
+                        {bk.booking_ref}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          {bk.service_image_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={bk.service_image_url}
+                              alt={bk.service_title ?? "Service"}
+                              className="size-10 shrink-0 rounded-lg border border-[#E4DEC9] object-cover"
+                            />
+                          ) : (
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#EEF5F1] text-[10px] font-bold text-[#064E3B]">
+                              ON
+                            </div>
+                          )}
+                          <span className="max-w-[180px] truncate font-semibold text-[#172B24]">
+                            {bk.service_title ?? "Service"}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-[#172B24]">{bk.tourist_name ?? "Traveler"}</p>
+                        <p className="text-[11px] text-[#5C7065]">
+                          {bk.tourist_phone || bk.tourist_email || "—"}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-medium text-[#172B24]">
+                          {bk.service_start_date}
+                          {bk.service_end_date && bk.service_end_date !== bk.service_start_date
+                            ? ` → ${bk.service_end_date}`
+                            : ""}
+                        </p>
+                        <p className="text-[11px] text-[#5C7065]">
+                          {bk.quantity} unit · {bk.guest_count} guest(s)
+                          {bk.service_time_slot ? ` · ${bk.service_time_slot}` : ""}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant={
+                              bk.status === "confirmed" ||
+                              bk.status === "completed" ||
+                              bk.status === "in_progress"
+                                ? "forest"
+                                : bk.status === "awaiting_payment"
+                                  ? "gold"
+                                  : "sunset"
+                            }
+                            className="capitalize"
+                          >
+                            {bk.status.replace(/_/g, " ")}
+                          </Badge>
+                          <span className="text-[10px] text-[#5C7065] capitalize">
+                            Pay: {bk.payment_status_snapshot}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-semibold text-[#172B24]">
+                          {formatPaiseToInr(bk.total_paise)}
+                        </p>
+                        <p className="text-[11px] text-[#5C7065]">
+                          Comm {formatPaiseToInr(bk.platform_commission_paise)} ·{" "}
+                          <strong className="text-[#064E3B]">
+                            Net {formatPaiseToInr(bk.business_earnings_paise)}
+                          </strong>
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {bk.status === "confirmed" && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={verifyingQr}
+                              onClick={() => void handleVerifyQr(undefined, bk.booking_ref)}
+                            >
+                              <ScanLine className="size-3.5" />
+                              Check In
+                            </Button>
+                          )}
+                          {(bk.status === "confirmed" || bk.status === "in_progress") && (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={busyId === bk.id}
+                              onClick={() => void handleComplete(bk)}
+                            >
+                              {busyId === bk.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="size-3.5" />
+                              )}
+                              Complete
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="space-y-3 lg:hidden">
+              {visibleItems.map((bk) => (
+                <DashboardPanel
+                  key={bk.id}
+                  title={`${bk.booking_ref} — ${bk.service_title ?? "Service"}`}
+                  description={`${bk.tourist_name ?? "Traveler"} (${bk.tourist_phone ?? bk.tourist_email ?? ""}) · ${bk.service_start_date ?? ""}`}
+                  actions={
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={
+                          bk.status === "confirmed" ||
+                          bk.status === "completed" ||
+                          bk.status === "in_progress"
+                            ? "forest"
+                            : bk.status === "awaiting_payment"
+                              ? "gold"
+                              : "sunset"
+                        }
+                        className="capitalize"
+                      >
+                        {bk.status.replace(/_/g, " ")}
+                      </Badge>
+                      <Badge variant="neutral" className="capitalize">
+                        Pay: {bk.payment_status_snapshot}
+                      </Badge>
+                    </div>
+                  }
+                >
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#EDE8D8] bg-[#FAF7F0] p-3">
+                      <div>
+                        <p className="text-[11px] text-[#5C7065]">Total Paid</p>
+                        <p className="font-bold text-[#172B24]">{formatPaiseToInr(bk.total_paise)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#5C7065]">Net Earnings</p>
+                        <p className="font-bold text-[#064E3B]">
+                          {formatPaiseToInr(bk.business_earnings_paise)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#5C7065]">Commission</p>
+                        <p className="font-medium text-[#35473E]">
+                          {formatPaiseToInr(bk.platform_commission_paise)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#5C7065]">Units / Guests</p>
+                        <p className="font-medium text-[#35473E]">
+                          {bk.quantity} unit · {bk.guest_count} guest(s)
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {bk.status === "confirmed" && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={verifyingQr}
+                          onClick={() => void handleVerifyQr(undefined, bk.booking_ref)}
+                        >
+                          <ScanLine className="size-3.5" />
+                          Check In (Ref)
+                        </Button>
                       )}
-                      Mark Completed
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </DashboardPanel>
-          ))}
-        </div>
-      )}
+                      {(bk.status === "confirmed" || bk.status === "in_progress") && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={busyId === bk.id}
+                          onClick={() => void handleComplete(bk)}
+                        >
+                          {busyId === bk.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="size-3.5" />
+                          )}
+                          Mark Completed
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </DashboardPanel>
+              ))}
+            </div>
+          </>
+        );
+      })()}
     </div>
   );
 }

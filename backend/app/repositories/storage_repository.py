@@ -174,7 +174,7 @@ class StorageRepository:
         cloudinary_public_id: str,
         secure_url: str,
         alt_text: str | None = None,
-        is_primary: bool = False,
+        is_primary: bool = True,
     ) -> dict[str, Any]:
         """Register a destination image in destination_images while preserving prior assets."""
         client = self._service()

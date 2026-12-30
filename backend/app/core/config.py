@@ -97,10 +97,15 @@ class Settings(BaseSettings):
     BOOKING_PAYMENT_HOLD_MINUTES: int = Field(default=30, ge=5, le=1440)
     SETTLEMENT_MODE: Literal["simulated", "easy_split_disabled"] = "simulated"
 
-    # Future Phase Integration Placeholders
+    # Phase 8: Gemini AI Configuration (Server-side only)
     RAZORPAY_KEY_ID: SecretStr | None = None
     RAZORPAY_KEY_SECRET: SecretStr | None = None
     GEMINI_API_KEY: SecretStr | None = None
+    GEMINI_MODEL: str = Field(default="gemini-3.5-flash-lite", min_length=3, max_length=64)
+    AI_ENABLED: bool = True
+    AI_TIMEOUT_SECONDS: float = Field(default=20.0, ge=2.0, le=60.0)
+    AI_MAX_OUTPUT_TOKENS: int = Field(default=1200, ge=128, le=4096)
+    AI_RATE_LIMIT_PER_HOUR: int = Field(default=20, ge=1, le=200)
 
     @field_validator(
         "SUPABASE_URL",
@@ -280,7 +285,6 @@ class Settings(BaseSettings):
             "resend": self.resend_configured,
             "cashfree": self.cashfree_configured,
             "razorpay": bool(self.RAZORPAY_KEY_ID and self.RAZORPAY_KEY_SECRET),
-            "gemini": bool(self.GEMINI_API_KEY),
         }
 
     def missing_phase2_variables(self) -> list[str]:

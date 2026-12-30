@@ -8,11 +8,15 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   ImagePlus,
   Loader2,
   Save,
   Sparkles,
+  Star,
+  Trash2,
   Upload,
 } from "lucide-react";
 
@@ -37,6 +41,7 @@ import {
   type ServicePricingTierPayload,
   createBusinessService,
   fetchEligibleServiceContexts,
+  manageServiceImages,
   transitionServiceStatus,
   updateBusinessService,
   updateServiceAvailability,
@@ -102,6 +107,12 @@ export function ServiceWizard({
   const [districtId, setDistrictId] = useState(initialService?.district_id ?? "");
   const [locality, setLocality] = useState(initialService?.locality ?? "");
   const [locationLabel, setLocationLabel] = useState(initialService?.location_label ?? "");
+  const [latitude, setLatitude] = useState(
+    initialService?.latitude != null ? String(initialService.latitude) : ""
+  );
+  const [longitude, setLongitude] = useState(
+    initialService?.longitude != null ? String(initialService.longitude) : ""
+  );
   const [includedText, setIncludedText] = useState((initialService?.included_items ?? []).join(", "));
   const [excludedText, setExcludedText] = useState((initialService?.excluded_items ?? []).join(", "));
   const [categoryDetails, setCategoryDetails] = useState<Record<string, unknown>>(
@@ -112,6 +123,8 @@ export function ServiceWizard({
   const [images, setImages] = useState<ServiceImageOut[]>(initialService?.images ?? []);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [managingImageId, setManagingImageId] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   // Step 4
   const [pricing, setPricing] = useState<ServicePricingTierPayload[]>(
@@ -283,6 +296,11 @@ export function ServiceWizard({
       return null;
     }
 
+    const parsedLat = latitude.trim() ? Number(latitude) : null;
+    const parsedLng = longitude.trim() ? Number(longitude) : null;
+    const validLat = parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null;
+    const validLng = parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null;
+
     if (!serviceId) {
       const res = await createBusinessService(accessToken, {
         business_id: businessId,
@@ -293,6 +311,8 @@ export function ServiceWizard({
         district_id: districtId || null,
         locality: locality.trim() || null,
         location_label: locationLabel.trim() || null,
+        latitude: validLat,
+        longitude: validLng,
         included_items: splitLines(includedText),
         excluded_items: splitLines(excludedText),
         category_details: categoryDetails,
@@ -311,6 +331,8 @@ export function ServiceWizard({
       district_id: districtId || null,
       locality: locality.trim() || null,
       location_label: locationLabel.trim() || null,
+      latitude: validLat,
+      longitude: validLng,
       included_items: splitLines(includedText),
       excluded_items: splitLines(excludedText),
       category_details: categoryDetails,
@@ -410,6 +432,63 @@ export function ServiceWizard({
       setErrorMsg(err instanceof Error ? err.message : "Image upload failed.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSetCoverImage = async (imgId: string) => {
+    if (!serviceId) return;
+    setManagingImageId(imgId);
+    setErrorMsg(null);
+    try {
+      const res = await manageServiceImages(accessToken, serviceId, { cover_image_id: imgId });
+      syncFromResponse(res.data);
+      toast({ title: "Cover photograph updated", variant: "success" });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not update cover photograph.");
+    } finally {
+      setManagingImageId(null);
+    }
+  };
+
+  const handleMoveImage = async (imgId: string, dir: -1 | 1) => {
+    if (!serviceId) return;
+    const idx = images.findIndex((i) => i.id === imgId);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= images.length) return;
+    const nextOrder = [...images];
+    const [moved] = nextOrder.splice(idx, 1);
+    if (!moved) return;
+    nextOrder.splice(targetIdx, 0, moved);
+    setImages(nextOrder);
+    setManagingImageId(imgId);
+    try {
+      const res = await manageServiceImages(accessToken, serviceId, {
+        ordered_image_ids: nextOrder.map((i) => i.id),
+      });
+      syncFromResponse(res.data);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not reorder photographs.");
+    } finally {
+      setManagingImageId(null);
+    }
+  };
+
+  const handleRemoveImage = async (imgId: string) => {
+    if (!serviceId) return;
+    setManagingImageId(imgId);
+    setErrorMsg(null);
+    try {
+      const res = await manageServiceImages(accessToken, serviceId, { remove_image_id: imgId });
+      syncFromResponse(res.data);
+      toast({
+        title: "Photograph removed from listing gallery",
+        description: "Historical booking asset snapshots remain safely preserved.",
+        variant: "success",
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not remove photograph.");
+    } finally {
+      setManagingImageId(null);
     }
   };
 
@@ -552,6 +631,26 @@ export function ServiceWizard({
                 </select>
               </div>
             </div>
+            {galleryImgs.length === 0 && (
+              <p className="text-[11px] text-slate-400">
+                Upload multiple photos to reorder, set your cover image, or preview fullscreen.
+              </p>
+            )}
+            {previewUrl && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+                onClick={() => setPreviewUrl(null)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt={title || "Service preview"}
+                  className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -625,6 +724,22 @@ export function ServiceWizard({
                 />
               </div>
               <Input
+                label="Map Latitude (optional, Karnataka 11.5–18.5)"
+                type="number"
+                step="0.0001"
+                placeholder="e.g., 12.4250"
+                value={latitude}
+                onChange={(e) => setLatitude(e.target.value)}
+              />
+              <Input
+                label="Map Longitude (optional, Karnataka 74.0–78.6)"
+                type="number"
+                step="0.0001"
+                placeholder="e.g., 75.7390"
+                value={longitude}
+                onChange={(e) => setLongitude(e.target.value)}
+              />
+              <Input
                 label="Included Facilities / Activities (comma-separated)"
                 placeholder="Breakfast, Wi-Fi, Guided Walk"
                 value={includedText}
@@ -648,6 +763,26 @@ export function ServiceWizard({
                 onChange={setCategoryDetails}
               />
             </div>
+            {galleryImgs.length === 0 && (
+              <p className="text-[11px] text-slate-400">
+                Upload multiple photos to reorder, set your cover image, or preview fullscreen.
+              </p>
+            )}
+            {previewUrl && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+                onClick={() => setPreviewUrl(null)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt={title || "Service preview"}
+                  className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -719,15 +854,74 @@ export function ServiceWizard({
                   </label>
                 </div>
                 {galleryImgs.length > 0 ? (
-                  <div className="grid grid-cols-3 gap-2">
-                    {galleryImgs.map((img) => (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {images.map((img, idx) => (
+                      <div
                         key={img.id}
-                        src={img.secure_url}
-                        alt={img.alt_text ?? title}
-                        className="aspect-square w-full rounded-lg border border-slate-200 object-cover"
-                      />
+                        className="rounded-xl border border-[#E4DEC9] bg-[#FAF7F0] p-2 space-y-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setPreviewUrl(img.secure_url)}
+                          className="relative block aspect-[16/10] w-full overflow-hidden rounded-lg border border-slate-200"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={img.secure_url}
+                            alt={img.alt_text ?? title}
+                            className="size-full object-cover"
+                          />
+                          {img.is_primary && (
+                            <span className="absolute top-1.5 left-1.5 rounded-full bg-[#064E3B] px-2 py-0.5 text-[10px] font-semibold text-white">
+                              Cover
+                            </span>
+                          )}
+                        </button>
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0 || managingImageId !== null}
+                              onClick={() => handleMoveImage(img.id, -1)}
+                              aria-label="Move photo earlier"
+                              className="inline-flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                              <ChevronLeft className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === images.length - 1 || managingImageId !== null}
+                              onClick={() => handleMoveImage(img.id, 1)}
+                              aria-label="Move photo later"
+                              className="inline-flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                              <ChevronRight className="size-3.5" />
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {!img.is_primary && (
+                              <button
+                                type="button"
+                                disabled={managingImageId !== null}
+                                onClick={() => handleSetCoverImage(img.id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#D4DEC9] bg-white px-2 py-1 text-[10px] font-semibold text-[#064E3B] hover:bg-[#EEF5F1]"
+                              >
+                                <Star className="size-3" />
+                                Set Cover
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={managingImageId !== null}
+                              onClick={() => handleRemoveImage(img.id)}
+                              aria-label="Remove photograph"
+                              className="inline-flex size-7 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -737,6 +931,26 @@ export function ServiceWizard({
                 )}
               </div>
             </div>
+            {galleryImgs.length === 0 && (
+              <p className="text-[11px] text-slate-400">
+                Upload multiple photos to reorder, set your cover image, or preview fullscreen.
+              </p>
+            )}
+            {previewUrl && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+                onClick={() => setPreviewUrl(null)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt={title || "Service preview"}
+                  className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -874,6 +1088,26 @@ export function ServiceWizard({
                 </Button>
               )}
             </div>
+            {galleryImgs.length === 0 && (
+              <p className="text-[11px] text-slate-400">
+                Upload multiple photos to reorder, set your cover image, or preview fullscreen.
+              </p>
+            )}
+            {previewUrl && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+                onClick={() => setPreviewUrl(null)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt={title || "Service preview"}
+                  className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+                />
+              </div>
+            )}
           </div>
         )}
 

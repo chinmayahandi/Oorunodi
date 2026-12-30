@@ -16,6 +16,7 @@ import {
   Receipt,
   Settings,
   Sparkles,
+  Star,
   Store,
   User,
 } from "lucide-react";
@@ -29,6 +30,7 @@ import {
 } from "@/components/tourist/TouristGuardShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getUserFriendlyErrorMessage } from "@/lib/error-handler";
 import { formatPaiseToInr } from "@/lib/i18n";
 import { fetchMyBookings } from "@/services/booking.service";
 import {
@@ -83,7 +85,7 @@ function TouristOverviewContent({
         setTotalTrips(tripsRes.data.total);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not load your travel account.");
+      setErrorMsg(getUserFriendlyErrorMessage(err, "data"));
     } finally {
       setLoading(false);
     }
@@ -158,7 +160,14 @@ function TouristOverviewContent({
         </Link>
       )}
 
-      {errorMsg && <ErrorState title="Account Load Error" message={errorMsg} />}
+      {errorMsg && (
+        <ErrorState
+          title="Could not load account summary"
+          message={errorMsg}
+          onRetry={() => void loadOverview()}
+          retrying={loading}
+        />
+      )}
 
       {/* Compact Real-Count Quick Summary Tiles */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -172,7 +181,9 @@ function TouristOverviewContent({
               <Luggage className="size-4" />
             </span>
           </div>
-          <p className="mt-2 text-xl font-bold text-[#172B24]">{loading ? "—" : totalTrips}</p>
+          <p className="mt-2 text-xl font-bold text-[#172B24]">
+            {loading || errorMsg ? "—" : totalTrips}
+          </p>
         </Link>
 
         <Link
@@ -185,7 +196,9 @@ function TouristOverviewContent({
               <Heart className="size-4" />
             </span>
           </div>
-          <p className="mt-2 text-xl font-bold text-[#172B24]">{loading ? "—" : totalSaved}</p>
+          <p className="mt-2 text-xl font-bold text-[#172B24]">
+            {loading || !overview ? "—" : totalSaved}
+          </p>
         </Link>
 
         <Link
@@ -212,7 +225,7 @@ function TouristOverviewContent({
             </span>
           </div>
           <p className="mt-2 text-xl font-bold text-[#172B24]">
-            {loading ? "—" : overview?.unread_notifications ?? 0}
+            {loading || !overview ? "—" : overview.unread_notifications ?? 0}
           </p>
         </Link>
       </div>
@@ -356,6 +369,9 @@ function TouristOverviewContent({
           <DashboardPanel title="Account & Settings" contentClassName="divide-y divide-slate-100 p-0">
             {[
               { label: "Profile & Travel Preferences", href: "/tourist/profile", icon: User },
+              { label: "My Verified Reviews", href: "/tourist/reviews", icon: Star },
+              { label: "My Trip Plans", href: "/tourist/itineraries", icon: Compass },
+              { label: "Plan a Karnataka Trip", href: "/trip-planner", icon: MapPin },
               { label: "Payment History & Receipts", href: "/tourist/payments", icon: Receipt },
               { label: "Notifications", href: "/tourist/notifications", icon: Bell },
               { label: "Security & Password", href: "/tourist/settings", icon: Settings },

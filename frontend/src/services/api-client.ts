@@ -1,6 +1,45 @@
 import { env } from "@/config/env";
+import {
+  isBrowserOffline,
+  STANDARD_ERROR_MESSAGES,
+} from "@/lib/error-handler";
 import type { ApiErrorResponse, ApiResponse } from "@/types/api";
 import { devLogger } from "@/utils/logger";
+
+export interface ConnectivitySnapshot {
+  connectionIssue: boolean;
+  isOffline: boolean;
+}
+
+type ConnectivityListener = (state: ConnectivitySnapshot) => void;
+const connectivityListeners = new Set<ConnectivityListener>();
+let lastConnectivityState: ConnectivitySnapshot = {
+  connectionIssue: false,
+  isOffline: false,
+};
+
+export function subscribeConnectivityStatus(listener: ConnectivityListener): () => void {
+  connectivityListeners.add(listener);
+  listener(lastConnectivityState);
+  return () => {
+    connectivityListeners.delete(listener);
+  };
+}
+
+function emitConnectivity(next: ConnectivitySnapshot) {
+  if (
+    lastConnectivityState.connectionIssue === next.connectionIssue &&
+    lastConnectivityState.isOffline === next.isOffline
+  ) {
+    return;
+  }
+  lastConnectivityState = next;
+  connectivityListeners.forEach((fn) => fn(next));
+}
+
+export function resetConnectivityState(): void {
+  emitConnectivity({ connectionIssue: false, isOffline: isBrowserOffline() });
+}
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -73,6 +112,7 @@ function isApiErrorBody(value: unknown): value is ApiErrorResponse {
 
 export class ApiClient {
   private readonly baseUrl: string;
+  private readonly inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
 
   constructor(baseUrl: string = env.apiUrl) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
@@ -99,10 +139,12 @@ export class ApiClient {
     const url = `${this.baseUrl}${normalizedPath}`;
     const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
     const isAuthenticated = Boolean(accessToken);
+    // Bounded retries only for safe idempotent GET requests — never double-submit mutations
+    const maxRetries = method === "GET" ? Math.max(0, Math.min(2, retries)) : 0;
 
     let lastError: ApiClientError | null = null;
 
-    for (let attempt = 0; attempt <= retries; attempt += 1) {
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -163,21 +205,33 @@ export class ApiClient {
 
         if (!response.ok) {
           if (isApiErrorBody(parsed)) {
+            const safeMsg =
+              response.status >= 500
+                ? STANDARD_ERROR_MESSAGES.serverUnavailable
+                : parsed.error.message || STANDARD_ERROR_MESSAGES.unexpected;
             throw new ApiClientError({
-              message: parsed.error.message || `Request failed with status ${response.status}.`,
+              message: safeMsg,
               status: response.status,
               code: parsed.error.code || `HTTP_${response.status}`,
               requestId: parsed.meta?.request_id ?? requestId,
             });
           }
           throw new ApiClientError({
-            message: `Server responded with HTTP ${response.status}.`,
+            message:
+              response.status >= 500
+                ? STANDARD_ERROR_MESSAGES.serverUnavailable
+                : response.status === 401
+                  ? STANDARD_ERROR_MESSAGES.sessionExpired
+                  : response.status === 403
+                    ? STANDARD_ERROR_MESSAGES.permissionDenied
+                    : STANDARD_ERROR_MESSAGES.unexpected,
             status: response.status,
             code: `HTTP_${response.status}`,
             requestId,
           });
         }
 
+        emitConnectivity({ connectionIssue: false, isOffline: false });
         return parsed as ApiResponse<T>;
       } catch (err) {
         clearTimeout(timeoutId);
@@ -190,16 +244,18 @@ export class ApiClient {
           }
         } else if (err instanceof Error && err.name === "AbortError") {
           lastError = new ApiClientError({
-            message:
-              "The OoruNodi server took too long to respond (it may be waking up). Please try again in a moment.",
+            message: STANDARD_ERROR_MESSAGES.timeout,
             code: "REQUEST_TIMEOUT",
             isTimeout: true,
           });
         } else {
+          const offlineNow = isBrowserOffline();
+          emitConnectivity({ connectionIssue: true, isOffline: offlineNow });
           lastError = new ApiClientError({
-            message:
-              "Unable to connect to the OoruNodi server right now. Please try again in a few moments.",
-            code: "NETWORK_ERROR",
+            message: offlineNow
+              ? STANDARD_ERROR_MESSAGES.offline
+              : STANDARD_ERROR_MESSAGES.serverUnavailable,
+            code: offlineNow ? "OFFLINE" : "NETWORK_ERROR",
             isNetworkError: true,
           });
         }
@@ -210,7 +266,7 @@ export class ApiClient {
           status: lastError.status,
         });
 
-        if (attempt < retries) {
+        if (attempt < maxRetries) {
           await sleep(250 * (attempt + 1));
         }
       }
@@ -226,7 +282,25 @@ export class ApiClient {
   }
 
   get<T>(path: string, options?: Omit<RequestOptions, "method" | "body">): Promise<ApiResponse<T>> {
-    return this.request<T>(path, { ...options, method: "GET" });
+    if (options?.signal) {
+      return this.request<T>(path, { ...options, method: "GET" });
+    }
+    const rawPath = path.startsWith("/") ? path : `/${path}`;
+    const normalizedPath =
+      this.baseUrl.toLowerCase().endsWith("/api/v1") && rawPath.toLowerCase().startsWith("/api/v1/")
+        ? rawPath.slice(7)
+        : rawPath;
+    const tokenKey = normalizeBearerToken(options?.accessToken) ?? "";
+    const dedupKey = `${normalizedPath}::${tokenKey}`;
+    const existing = this.inflightGets.get(dedupKey);
+    if (existing) {
+      return existing as Promise<ApiResponse<T>>;
+    }
+    const promise = this.request<T>(path, { ...options, method: "GET" }).finally(() => {
+      this.inflightGets.delete(dedupKey);
+    });
+    this.inflightGets.set(dedupKey, promise as Promise<ApiResponse<unknown>>);
+    return promise;
   }
 
   post<T>(
@@ -251,6 +325,13 @@ export class ApiClient {
     options?: Omit<RequestOptions, "method" | "body">
   ): Promise<ApiResponse<T>> {
     return this.request<T>(path, { ...options, method: "PATCH", body });
+  }
+
+  delete<T>(
+    path: string,
+    options?: Omit<RequestOptions, "method" | "body">
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(path, { ...options, method: "DELETE" });
   }
 }
 

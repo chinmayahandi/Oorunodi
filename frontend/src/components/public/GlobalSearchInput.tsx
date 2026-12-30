@@ -112,7 +112,7 @@ export function GlobalSearchInput({
         <ul
           role="listbox"
           aria-label="Search suggestions"
-          className="absolute top-full right-0 left-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-border bg-white p-1.5 shadow-xl"
+          className="oon-fade-up absolute top-full right-0 left-0 z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-border bg-white p-1.5 shadow-xl"
         >
           {suggestions.map((item, idx) => (
             <li key={`${item.href}-${idx}`}>

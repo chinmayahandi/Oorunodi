@@ -2,26 +2,27 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Compass, Landmark, MapPin, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, Compass, Landmark, MapPin, UtensilsCrossed } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
 import { EmptyState } from "@/components/common/EmptyState";
+import { DistrictServicesBrowser } from "@/components/public/DistrictServicesBrowser";
 import {
   PublicBusinessCard,
-  PublicCategoryCard,
   PublicCultureCard,
   PublicDestinationCard,
   PublicEventCard,
 } from "@/components/public/TourismCards";
 import { TourismMapWrapper } from "@/components/public/TourismMapWrapper";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getPublicDistrictDetail } from "@/services/public.service";
+import { getPublicDistrictDetail, getPublicServices } from "@/services/public.service";
 import type { PublicMapMarker } from "@/types/public";
 
-export const revalidate = 3600;
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -48,10 +49,15 @@ export default async function DistrictDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const district = await getPublicDistrictDetail(slug);
+  const [district, servicesData] = await Promise.all([
+    getPublicDistrictDetail(slug),
+    getPublicServices({ district: slug, page: 1, page_size: 48 }),
+  ]);
   if (!district) {
     notFound();
   }
+
+  const districtServices = servicesData?.items ?? [];
 
   const mapMarkers: PublicMapMarker[] = [
     ...district.destinations
@@ -68,6 +74,39 @@ export default async function DistrictDetailPage({
         latitude: d.latitude!,
         longitude: d.longitude!,
         href: `/destinations/${d.slug}`,
+      })),
+    ...(district.attractions ?? [])
+      .filter((a) => a.latitude !== null && a.longitude !== null)
+      .map((a) => ({
+        marker_type: "attraction" as const,
+        id: a.id,
+        slug: a.slug,
+        title: a.name,
+        title_kn: null,
+        district_name: district.name,
+        district_slug: district.slug,
+        category: a.attraction_type.replace(/_/g, " "),
+        latitude: a.latitude!,
+        longitude: a.longitude!,
+        href: `/attractions/${a.slug}`,
+      })),
+    ...districtServices
+      .filter((s) => s.latitude !== null && s.latitude !== undefined && s.longitude !== null && s.longitude !== undefined)
+      .map((s) => ({
+        marker_type: "service" as const,
+        id: s.id,
+        slug: s.slug,
+        title: s.title,
+        title_kn: s.title_kn,
+        district_name: district.name,
+        district_slug: district.slug,
+        category: s.category_name ?? s.category_slug,
+        latitude: s.latitude!,
+        longitude: s.longitude!,
+        starting_price_paise: s.starting_price_paise,
+        average_rating: s.average_rating,
+        review_count: s.review_count,
+        href: `/services/${s.slug}`,
       })),
   ];
 
@@ -91,13 +130,29 @@ export default async function DistrictDetailPage({
     <div className="py-10 sm:py-14">
       <Container className="space-y-12">
         <div className="space-y-4">
-          <Breadcrumbs
-            items={[
-              { label: "Home", href: "/" },
-              { label: "Districts", href: "/districts" },
-              { label: district.name },
-            ]}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Breadcrumbs
+              items={[
+                { label: "Home", href: "/" },
+                { label: "Karnataka Map", href: "/#local-partners" },
+                { label: district.name },
+              ]}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" size="sm" asChild>
+                <Link href={`/trip-planner?district=${district.slug}`}>
+                  <Compass className="size-3.5" />
+                  Plan Trip in {district.name}
+                </Link>
+              </Button>
+              <Button variant="secondary" size="sm" asChild>
+                <Link href="/#local-partners">
+                  <ArrowLeft className="size-3.5" />
+                  Back to Karnataka District Map
+                </Link>
+              </Button>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
@@ -173,7 +228,7 @@ export default async function DistrictDetailPage({
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Landmark className="size-4 text-forest" />
-                Historical Background
+                Historical &amp; Heritage Places
               </CardTitle>
             </CardHeader>
             <CardContent className="text-sm text-secondary-ink">
@@ -221,10 +276,10 @@ export default async function DistrictDetailPage({
           </Card>
         </section>
 
-        {/* Major Tourist Destinations */}
+        {/* Popular Tourist Destinations */}
         <section className="space-y-5">
           <h2 className="font-display text-2xl font-bold text-ink">
-            Tourist Destinations in {district.name}
+            Popular Tourist Destinations in {district.name}
           </h2>
           {district.destinations.length > 0 ? (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -239,6 +294,47 @@ export default async function DistrictDetailPage({
             />
           )}
         </section>
+
+        {/* Published Tourist Attractions in District */}
+        {(district.attractions ?? []).length > 0 && (
+          <section className="space-y-4">
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Tourist Attractions in {district.name}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {(district.attractions ?? []).map((attr) => (
+                <Link
+                  key={attr.id}
+                  href={`/attractions/${attr.slug}`}
+                  className="group flex flex-col justify-between rounded-2xl border border-border bg-white p-4 transition-colors hover:border-[#126B45]"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant="neutral" className="capitalize">
+                        {attr.attraction_type.replace(/_/g, " ")}
+                      </Badge>
+                      {attr.destination_name && (
+                        <span className="text-[11px] font-medium text-secondary-ink">
+                          {attr.destination_name}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-display text-base font-bold text-ink group-hover:text-[#126B45]">
+                      {attr.name}
+                    </h3>
+                    {attr.summary && (
+                      <p className="line-clamp-2 text-xs text-secondary-ink">{attr.summary}</p>
+                    )}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-secondary-ink">
+                    <span>{attr.visiting_hours || "Hours not listed"}</span>
+                    <span className="font-semibold text-[#126B45]">View Details &rarr;</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Map Location */}
         {mapMarkers.length > 0 && (
@@ -263,17 +359,28 @@ export default async function DistrictDetailPage({
             </div>
           ) : (
             <EmptyState
-              title="No verified businesses published in this district yet"
-              description="Only approved local tourism businesses appear publicly. Verified partners in this district will appear here soon."
+              title="No local partners are currently available in this district."
+              description="Verified hospitality, guide, food, and heritage businesses in this district will appear here once approved."
             />
           )}
         </section>
 
-        {/* Culture & Events */}
+        {/* Available Tourism Services Organized by the 8 Categories */}
+        <section className="space-y-5">
+          <h2 className="font-display text-2xl font-bold text-ink">
+            Available Tourism Services in {district.name}
+          </h2>
+          <DistrictServicesBrowser
+            districtName={district.name}
+            services={districtServices}
+          />
+        </section>
+
+        {/* Local Culture & Festivals */}
         {(district.culture_highlights.length > 0 || district.events.length > 0) && (
           <section className="space-y-6">
             <h2 className="font-display text-2xl font-bold text-ink">
-              Culture &amp; Events in {district.name}
+              Local Culture &amp; Festivals in {district.name}
             </h2>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {district.culture_highlights.map((c) => (
@@ -286,23 +393,19 @@ export default async function DistrictDetailPage({
           </section>
         )}
 
-        {/* Service Categories */}
-        <section className="space-y-5">
-          <h2 className="font-display text-2xl font-bold text-ink">
-            Available Tourism Service Categories
-          </h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {district.available_categories.map((cat) => (
-              <PublicCategoryCard key={cat.slug} category={cat} />
-            ))}
-          </div>
-        </section>
-
-        {district.source_reference && (
-          <p className="border-t border-border pt-4 text-xs text-secondary-ink">
-            <strong>Source reference:</strong> {district.source_reference}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+          <Button variant="secondary" size="sm" asChild>
+            <Link href="/#local-partners">
+              <ArrowLeft className="size-3.5" />
+              Return to Karnataka District Map
+            </Link>
+          </Button>
+          {district.source_reference && (
+            <p className="text-xs text-secondary-ink">
+              <strong>Source reference:</strong> {district.source_reference}
+            </p>
+          )}
+        </div>
       </Container>
     </div>
   );

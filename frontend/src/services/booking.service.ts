@@ -39,10 +39,16 @@ async function downloadAuthorizedBlob(url: string, accessToken: string, filename
 
 export function fetchServiceAvailabilityCalendar(
   serviceId: string,
-  days = 14
+  daysOrOptions: number | { days?: number; startDate?: string; pricingId?: string | null } = 14
 ): Promise<ApiResponse<ServiceAvailabilityCalendarResponse>> {
+  const opts =
+    typeof daysOrOptions === "number" ? { days: daysOrOptions } : (daysOrOptions ?? {});
+  const sp = new URLSearchParams();
+  sp.set("days", String(opts.days ?? 14));
+  if (opts.startDate) sp.set("start_date", opts.startDate);
+  if (opts.pricingId) sp.set("pricing_id", opts.pricingId);
   return apiClient.get<ServiceAvailabilityCalendarResponse>(
-    `/bookings/availability/${encodeURIComponent(serviceId)}?days=${days}`,
+    `/bookings/availability/${encodeURIComponent(serviceId)}?${sp.toString()}`,
     { timeoutMs: 20000 }
   );
 }

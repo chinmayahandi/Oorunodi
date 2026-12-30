@@ -167,7 +167,12 @@ export function SaveToggleButton({
         {busy ? (
           <Loader2 className="size-3.5 animate-spin" />
         ) : (
-          <Bookmark className={cn("size-3.5", isSaved && "fill-current")} />
+          <Bookmark
+            className={cn(
+              "size-3.5 transition-transform duration-150",
+              isSaved && "oon-pop-subtle fill-current"
+            )}
+          />
         )}
         {isSaved ? "Saved" : "Save"}
       </Button>
@@ -182,7 +187,7 @@ export function SaveToggleButton({
       aria-label={isSaved ? `Remove ${itemTitle ?? "item"} from saved` : `Save ${itemTitle ?? "item"}`}
       title={isSaved ? "Remove from saved" : "Save to favorites"}
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-full border border-white/60 bg-white/90 text-slate-700 shadow-xs backdrop-blur-xs transition-colors hover:bg-white hover:text-[#126B45]",
+        "inline-flex size-8 items-center justify-center rounded-full border border-white/60 bg-white/90 text-slate-700 shadow-xs backdrop-blur-xs transition-all duration-150 hover:scale-105 hover:bg-white hover:text-[#126B45] active:scale-95",
         isSaved && "border-[#126B45]/30 bg-white text-[#126B45]",
         className
       )}
@@ -190,7 +195,12 @@ export function SaveToggleButton({
       {busy ? (
         <Loader2 className="size-3.5 animate-spin" />
       ) : (
-        <Heart className={cn("size-4", isSaved && "fill-[#126B45] text-[#126B45]")} />
+        <Heart
+          className={cn(
+            "size-4 transition-transform duration-150",
+            isSaved && "oon-pop-subtle fill-[#126B45] text-[#126B45]"
+          )}
+        />
       )}
     </button>
   );

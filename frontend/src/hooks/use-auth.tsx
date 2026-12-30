@@ -11,6 +11,8 @@ import React, {
 } from "react";
 import type { Session } from "@supabase/supabase-js";
 
+import { clearAdminSessionCache } from "@/components/admin/AdminGuardShell";
+import { resetSavedItemsClientCache } from "@/components/public/SaveToggleButton";
 import { env } from "@/config/env";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ApiClientError } from "@/services/api-client";
@@ -19,6 +21,7 @@ import {
   formatAuthError,
   logoutAccount,
 } from "@/services/auth.service";
+import { clearTouristNotificationsCache } from "@/services/dashboard.service";
 import type { UserProfile } from "@/types/api";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "unconfigured";
@@ -30,6 +33,7 @@ interface AuthContextValue {
   profile: UserProfile | null;
   error: string | null;
   transientError: boolean;
+  isSigningOut: boolean;
   refreshProfile: () => Promise<UserProfile | null>;
   setVerifiedAuthState: (nextSession: Session, nextProfile: UserProfile) => void;
   signOut: () => Promise<void>;
@@ -50,6 +54,12 @@ function isTransientBackendFailure(err: unknown): boolean {
   );
 }
 
+function clearRoleScopedCaches() {
+  clearTouristNotificationsCache();
+  resetSavedItemsClientCache();
+  clearAdminSessionCache();
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(
     env.supabaseConfigured ? "loading" : "unconfigured"
@@ -58,16 +68,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [transientError, setTransientError] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
-  // Deduplicate simultaneous /api/v1/auth/me calls for the same access token
+  // Deduplicate simultaneous /api/v1/auth/me calls and cancel stale account resolutions
+  const authEpochRef = useRef(0);
   const lastTokenRef = useRef<string | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
   const profileRef = useRef<UserProfile | null>(null);
   const inFlightPromiseRef = useRef<Promise<UserProfile | null> | null>(null);
   const inFlightTokenRef = useRef<string | null>(null);
 
+  const resetLocalSessionState = useCallback(() => {
+    authEpochRef.current += 1;
+    lastTokenRef.current = null;
+    activeUserIdRef.current = null;
+    profileRef.current = null;
+    inFlightPromiseRef.current = null;
+    inFlightTokenRef.current = null;
+    clearRoleScopedCaches();
+    setSession(null);
+    setProfile(null);
+    setError(null);
+    setTransientError(false);
+    setStatus(env.supabaseConfigured ? "unauthenticated" : "unconfigured");
+  }, []);
+
   const setVerifiedAuthState = useCallback((nextSession: Session, nextProfile: UserProfile) => {
+    const prevUserId = activeUserIdRef.current;
+    if (prevUserId && prevUserId !== nextProfile.id) {
+      clearRoleScopedCaches();
+    }
+    authEpochRef.current += 1;
     lastTokenRef.current = nextSession.access_token;
+    activeUserIdRef.current = nextProfile.id;
     profileRef.current = nextProfile;
+    inFlightPromiseRef.current = null;
+    inFlightTokenRef.current = null;
+    setIsSigningOut(false);
     setSession(nextSession);
     setProfile(nextProfile);
     setError(null);
@@ -78,33 +115,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const hydrateFromBackend = useCallback(
     async (nextSession: Session | null, force = false): Promise<UserProfile | null> => {
       if (!nextSession?.access_token) {
-        lastTokenRef.current = null;
-        profileRef.current = null;
-        setSession(null);
-        setProfile(null);
-        setError(null);
-        setTransientError(false);
-        setStatus(env.supabaseConfigured ? "unauthenticated" : "unconfigured");
+        resetLocalSessionState();
         return null;
       }
 
+      const nextUserId = nextSession.user?.id ?? null;
+      const userSwitched =
+        Boolean(activeUserIdRef.current) &&
+        Boolean(nextUserId) &&
+        activeUserIdRef.current !== nextUserId;
+
+      if (userSwitched) {
+        // Never retain previous user's profile, role, or cached client queries across account switches
+        authEpochRef.current += 1;
+        lastTokenRef.current = null;
+        profileRef.current = null;
+        inFlightPromiseRef.current = null;
+        inFlightTokenRef.current = null;
+        clearRoleScopedCaches();
+        setProfile(null);
+      }
+
       const token = nextSession.access_token;
-      if (!force && lastTokenRef.current === token && profileRef.current) {
+      if (!force && !userSwitched && lastTokenRef.current === token && profileRef.current) {
         return profileRef.current;
       }
 
-      if (!force && inFlightPromiseRef.current && inFlightTokenRef.current === token) {
+      if (!force && !userSwitched && inFlightPromiseRef.current && inFlightTokenRef.current === token) {
         return inFlightPromiseRef.current;
       }
 
+      const callEpoch = authEpochRef.current;
       setSession(nextSession);
+      if (userSwitched) {
+        setStatus("loading");
+      }
+
       const task = (async () => {
         try {
           const { response, accessToken } = await fetchAuthMeWithRefresh(token);
+          if (authEpochRef.current !== callEpoch) {
+            return null;
+          }
           if (accessToken !== token) {
             setSession((prev) => (prev ? { ...prev, access_token: accessToken } : prev));
           }
           lastTokenRef.current = accessToken;
+          activeUserIdRef.current = response.data.id;
           profileRef.current = response.data;
           setProfile(response.data);
           setError(null);
@@ -112,6 +169,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setStatus("authenticated");
           return response.data;
         } catch (err) {
+          if (authEpochRef.current !== callEpoch) {
+            return null;
+          }
           const formatted = formatAuthError(err);
           const transient = isTransientBackendFailure(err);
           setError(formatted.message);
@@ -119,19 +179,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           if (!transient) {
             lastTokenRef.current = null;
+            activeUserIdRef.current = null;
             profileRef.current = null;
             setProfile(null);
             setStatus("unauthenticated");
-          } else if (profileRef.current) {
-            // Retain already-verified profile only across transient backend hiccups
+          } else if (profileRef.current && !userSwitched) {
             setStatus("authenticated");
           } else {
             setStatus("unauthenticated");
           }
           return null;
         } finally {
-          inFlightPromiseRef.current = null;
-          inFlightTokenRef.current = null;
+          if (inFlightTokenRef.current === token) {
+            inFlightPromiseRef.current = null;
+            inFlightTokenRef.current = null;
+          }
         }
       })();
 
@@ -139,7 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       inFlightPromiseRef.current = task;
       return task;
     },
-    []
+    [resetLocalSessionState]
   );
 
   useEffect(() => {
@@ -150,9 +212,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     let mounted = true;
+    const initEpoch = authEpochRef.current;
 
     supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
+      if (!mounted || authEpochRef.current !== initEpoch) return;
       if (data.session?.access_token) {
         setStatus("loading");
       }
@@ -164,15 +227,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       if (event === "SIGNED_OUT" || !nextSession?.access_token) {
-        lastTokenRef.current = null;
-        profileRef.current = null;
-        setSession(null);
-        setProfile(null);
-        setError(null);
-        setTransientError(false);
-        setStatus("unauthenticated");
+        resetLocalSessionState();
         return;
       }
+      setIsSigningOut(false);
       if (
         (event === "INITIAL_SESSION" || event === "SIGNED_IN") &&
         (lastTokenRef.current === nextSession.access_token ||
@@ -187,7 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [hydrateFromBackend]);
+  }, [hydrateFromBackend, resetLocalSessionState]);
 
   const refreshProfile = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
@@ -197,15 +255,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [hydrateFromBackend]);
 
   const signOut = useCallback(async () => {
-    lastTokenRef.current = null;
-    profileRef.current = null;
-    setTransientError(false);
-    await logoutAccount();
-    setSession(null);
-    setProfile(null);
-    setError(null);
-    setStatus(env.supabaseConfigured ? "unauthenticated" : "unconfigured");
-  }, []);
+    setIsSigningOut(true);
+    resetLocalSessionState();
+    try {
+      await logoutAccount();
+    } finally {
+      window.setTimeout(() => {
+        setIsSigningOut(false);
+      }, 250);
+    }
+  }, [resetLocalSessionState]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -215,11 +274,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       error,
       transientError,
+      isSigningOut,
       refreshProfile,
       setVerifiedAuthState,
       signOut,
     }),
-    [status, session, profile, error, transientError, refreshProfile, setVerifiedAuthState, signOut]
+    [
+      status,
+      session,
+      profile,
+      error,
+      transientError,
+      isSigningOut,
+      refreshProfile,
+      setVerifiedAuthState,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

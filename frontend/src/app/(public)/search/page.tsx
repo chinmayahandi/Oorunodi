@@ -28,6 +28,7 @@ const ENTITY_TABS = [
   { value: "", label: "All Results" },
   { value: "district", label: "Districts" },
   { value: "destination", label: "Destinations" },
+  { value: "attraction", label: "Attractions" },
   { value: "service", label: "Services" },
   { value: "business", label: "Businesses" },
   { value: "culture", label: "Culture" },
@@ -44,6 +45,11 @@ export default async function SearchResultsPage({
   const entityType = typeof sp.entity_type === "string" ? sp.entity_type : "";
   const district = typeof sp.district === "string" ? sp.district : "";
   const category = typeof sp.category === "string" ? sp.category : "";
+  const minPriceInr = typeof sp.min_price === "string" && sp.min_price ? Number(sp.min_price) : undefined;
+  const maxPriceInr = typeof sp.max_price === "string" && sp.max_price ? Number(sp.max_price) : undefined;
+  const minRating = typeof sp.min_rating === "string" && sp.min_rating ? Number(sp.min_rating) : undefined;
+  const availableDate = typeof sp.available_date === "string" ? sp.available_date : "";
+  const capacity = typeof sp.capacity === "string" && sp.capacity ? Number(sp.capacity) : undefined;
   const sort = typeof sp.sort === "string" ? sp.sort : "relevance";
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
@@ -53,6 +59,11 @@ export default async function SearchResultsPage({
       entity_type: entityType || undefined,
       district: district || undefined,
       category: category || undefined,
+      min_price_paise: Number.isFinite(minPriceInr) ? Math.round((minPriceInr ?? 0) * 100) : undefined,
+      max_price_paise: Number.isFinite(maxPriceInr) ? Math.round((maxPriceInr ?? 0) * 100) : undefined,
+      min_rating: Number.isFinite(minRating) ? minRating : undefined,
+      available_date: availableDate || undefined,
+      capacity: Number.isFinite(capacity) ? capacity : undefined,
       sort,
       page,
       page_size: 12,
@@ -154,7 +165,58 @@ export default async function SearchResultsPage({
               <option value="alpha_asc">Sort: Alphabetical</option>
             </select>
 
-            <Button type="submit" variant="secondary" className="h-10">
+            <input
+              type="number"
+              name="min_price"
+              min={0}
+              placeholder="Min Price (₹)"
+              defaultValue={typeof sp.min_price === "string" ? sp.min_price : ""}
+              aria-label="Minimum price in INR"
+              className="h-10 rounded-xl border border-border bg-cream/40 px-3 text-sm text-ink"
+            />
+
+            <input
+              type="number"
+              name="max_price"
+              min={0}
+              placeholder="Max Price (₹)"
+              defaultValue={typeof sp.max_price === "string" ? sp.max_price : ""}
+              aria-label="Maximum price in INR"
+              className="h-10 rounded-xl border border-border bg-cream/40 px-3 text-sm text-ink"
+            />
+
+            <select
+              name="min_rating"
+              aria-label="Minimum verified rating"
+              defaultValue={typeof sp.min_rating === "string" ? sp.min_rating : ""}
+              className="h-10 rounded-xl border border-border bg-cream/40 px-3 text-sm text-ink"
+            >
+              <option value="">Any Rating</option>
+              <option value="4.5">4.5 ★ & above</option>
+              <option value="4">4.0 ★ & above</option>
+              <option value="3">3.0 ★ & above</option>
+            </select>
+
+            <input
+              type="date"
+              name="available_date"
+              aria-label="Available on date"
+              defaultValue={availableDate}
+              className="h-10 rounded-xl border border-border bg-cream/40 px-3 text-sm text-ink"
+            />
+
+            <input
+              type="number"
+              name="capacity"
+              min={1}
+              max={500}
+              placeholder="Guests / Group size"
+              defaultValue={typeof sp.capacity === "string" ? sp.capacity : ""}
+              aria-label="Minimum guest capacity"
+              className="h-10 rounded-xl border border-border bg-cream/40 px-3 text-sm text-ink"
+            />
+
+            <Button type="submit" variant="secondary" className="h-10 sm:col-span-2">
               Update Filters
             </Button>
           </form>
@@ -217,7 +279,18 @@ export default async function SearchResultsPage({
               page={meta.page}
               totalPages={meta.total_pages}
               basePath="/search"
-              queryParams={{ q, entity_type: entityType, district, category, sort }}
+              queryParams={{
+                q,
+                entity_type: entityType,
+                district,
+                category,
+                min_price: typeof sp.min_price === "string" ? sp.min_price : "",
+                max_price: typeof sp.max_price === "string" ? sp.max_price : "",
+                min_rating: typeof sp.min_rating === "string" ? sp.min_rating : "",
+                available_date: availableDate,
+                capacity: typeof sp.capacity === "string" ? sp.capacity : "",
+                sort,
+              }}
             />
           </>
         ) : (

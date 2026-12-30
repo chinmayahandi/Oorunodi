@@ -54,6 +54,16 @@ class SlidingWindowRateLimiter:
         """Record request hit by client IP and raise HTTP 429 when limit is exceeded."""
         self.check_key(self._client_key(request))
 
+    def check_ai_limit(self, request: Request, user_id: str | None, settings: Settings | None = None) -> None:
+        """Enforce hourly per-user/IP rate limits for Gemini AI requests."""
+        cfg = settings or get_settings()
+        key = f"{self.scope}:user:{user_id}" if user_id else self._client_key(request)
+        self.check_key(
+            key,
+            max_requests=cfg.AI_RATE_LIMIT_PER_HOUR,
+            window_seconds=3600,
+        )
+
     def check_auth_email_abuse(self, request: Request, account_email: str, settings: Settings | None = None) -> None:
         """Enforce configurable per-IP and per-account limits on auth email triggers."""
         cfg = settings or get_settings()
@@ -132,3 +142,4 @@ auth_rate_limiter = SlidingWindowRateLimiter(max_requests=30, window_seconds=60,
 auth_email_rate_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=900, scope="auth_email")
 admin_rate_limiter = SlidingWindowRateLimiter(max_requests=60, window_seconds=60, scope="admin")
 upload_rate_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=60, scope="upload")
+public_rate_limiter = SlidingWindowRateLimiter(max_requests=180, window_seconds=60, scope="public")

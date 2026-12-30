@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -9,13 +9,18 @@ import {
   Bell,
   CalendarClock,
   Check,
-  Clock,
+  CheckCircle2,
   IndianRupee,
   Loader2,
   Package,
   Plus,
-  ShieldCheck,
+  QrCode,
+  Star,
   Store,
+  Ticket,
+  TrendingUp,
+  Wallet,
+  XCircle,
 } from "lucide-react";
 
 import {
@@ -32,12 +37,18 @@ import {
 } from "@/components/dashboard/DashboardPrimitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatPaiseToInr } from "@/lib/i18n";
+import { fetchOwnerBookings, fetchOwnerEarnings } from "@/services/booking.service";
 import { markOwnerNotificationRead } from "@/services/business.service";
 import { fetchBusinessDashboardOverview } from "@/services/dashboard.service";
+import { fetchOwnerReviews } from "@/services/phase8.service";
 import type {
+  BookingDetailOut,
   BusinessDashboardOverviewResponse,
+  OwnerEarningsSummaryResponse,
   OwnerNotificationRecord,
 } from "@/types/api";
+import type { PaginatedReviewsResponse } from "@/types/phase8";
 
 function BusinessOverviewContent({
   accessToken,
@@ -45,6 +56,11 @@ function BusinessOverviewContent({
   onUnreadChange,
 }: BusinessSessionContextValue & { onUnreadChange: (count: number) => void }) {
   const [overview, setOverview] = useState<BusinessDashboardOverviewResponse | null>(null);
+  const [bookings, setBookings] = useState<BookingDetailOut[]>([]);
+  const [bookingTotal, setBookingTotal] = useState(0);
+  const [bookingCounts, setBookingCounts] = useState<Record<string, number>>({});
+  const [earnings, setEarnings] = useState<OwnerEarningsSummaryResponse | null>(null);
+  const [reviews, setReviews] = useState<PaginatedReviewsResponse | null>(null);
   const [notifications, setNotifications] = useState<OwnerNotificationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -53,12 +69,22 @@ function BusinessOverviewContent({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetchBusinessDashboardOverview(accessToken);
-      setOverview(res.data);
-      setNotifications(res.data.recent_notifications);
-      onUnreadChange(res.data.unread_notifications ?? 0);
+      const [ovRes, bkRes, earnRes, revRes] = await Promise.all([
+        fetchBusinessDashboardOverview(accessToken),
+        fetchOwnerBookings(accessToken, { business_id: "all", status: "all", page: 1, page_size: 25 }),
+        fetchOwnerEarnings(accessToken, "all"),
+        fetchOwnerReviews(accessToken, { page: 1, page_size: 5 }),
+      ]);
+      setOverview(ovRes.data);
+      setNotifications(ovRes.data.recent_notifications);
+      onUnreadChange(ovRes.data.unread_notifications ?? 0);
+      setBookings(bkRes.data.items);
+      setBookingTotal(bkRes.data.total);
+      setBookingCounts(bkRes.data.status_counts ?? {});
+      setEarnings(earnRes.data);
+      setReviews(revRes.data);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not load business overview.");
+      setErrorMsg(err instanceof Error ? err.message : "Could not load partner dashboard.");
     } finally {
       setLoading(false);
     }
@@ -74,188 +100,225 @@ function BusinessOverviewContent({
     await loadData();
   };
 
+  const upcomingCount = (bookingCounts.confirmed ?? 0) + (bookingCounts.in_progress ?? 0);
+  const completedCount = bookingCounts.completed ?? 0;
+  const cancelledCount = (bookingCounts.cancelled ?? 0) + (bookingCounts.refunded ?? 0);
+
+  // Lightweight chart across the 4 real booking lifecycle buckets
+  const chartBars = useMemo(() => {
+    const raw = [
+      { label: "Upcoming", count: upcomingCount, color: "bg-[#126B45]" },
+      { label: "Completed", count: completedCount, color: "bg-[#064E3B]" },
+      { label: "Cancelled", count: cancelledCount, color: "bg-rose-500" },
+      { label: "Hold", count: bookingCounts.awaiting_payment ?? 0, color: "bg-[#F5B700]" },
+    ];
+    const max = Math.max(1, ...raw.map((r) => r.count));
+    return raw.map((r) => ({ ...r, pct: Math.max(6, Math.round((r.count / max) * 100)) }));
+  }, [upcomingCount, completedCount, cancelledCount, bookingCounts.awaiting_payment]);
+
   const businesses = overview?.businesses ?? [];
   const attention = overview?.services_requiring_attention ?? [];
+  const avgRating = reviews?.summary.total_reviews
+    ? `${reviews.summary.average_rating.toFixed(1)} ★`
+    : "No reviews yet";
 
   return (
     <div className="space-y-6">
       <DashboardPageHeader
-        title="Partner Overview"
-        description={`Welcome, ${profile.full_name} (${profile.email})`}
+        title="Partner Dashboard"
+        description={`Welcome back, ${profile.full_name} · Instant booking & Cashfree Sandbox sync`}
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/business/qr">
+                <QrCode className="size-3.5" />
+                Verify QR
+              </Link>
+            </Button>
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/business/pricing">
+                <IndianRupee className="size-3.5" />
+                Update Pricing
+              </Link>
+            </Button>
             <Button variant="secondary" size="sm" asChild>
               <Link href="/business/availability">
                 <CalendarClock className="size-3.5" />
                 Manage Availability
               </Link>
             </Button>
-            <Button variant="secondary" size="sm" asChild>
+            <Button variant="primary" size="sm" asChild>
               <Link href="/business/services/new">
-                <Package className="size-3.5" />
+                <Plus className="size-3.5" />
                 Add Service
               </Link>
             </Button>
-            <Button variant="primary" size="sm" asChild>
-              <Link href="/business/register">
-                <Plus className="size-3.5" />
-                Register Business
-              </Link>
-            </Button>
-          </>
+          </div>
         }
       />
 
-      {errorMsg && <ErrorState title="Could not load dashboard" message={errorMsg} />}
+      {errorMsg && (
+        <ErrorState
+          title="Could not load dashboard"
+          message={errorMsg}
+          onRetry={() => void loadData()}
+          retrying={loading}
+        />
+      )}
 
-      {/* Business & Service KPI Cards */}
+      {/* Primary KPI Grid */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <DashboardStatCard
-          label="Registered Businesses"
-          value={loading ? "—" : overview?.registered_businesses ?? 0}
-          hint={`${overview?.draft_businesses ?? 0} draft(s) · ${overview?.correction_required_businesses ?? 0} correction(s)`}
-          icon={<Store className="size-4" />}
+          label="Total Bookings"
+          value={loading ? "—" : bookingTotal}
+          hint={`${upcomingCount} upcoming · ${completedCount} completed`}
+          icon={<Ticket className="size-4" />}
+          tone="forest"
+        />
+        <DashboardStatCard
+          label="Verified Revenue"
+          value={loading ? "—" : formatPaiseToInr(earnings?.total_verified_booking_paise ?? 0)}
+          hint={`Commission: ${formatPaiseToInr(earnings?.platform_commission_paise ?? 0)}`}
+          icon={<TrendingUp className="size-4" />}
           tone="default"
         />
         <DashboardStatCard
-          label="Approved Businesses"
-          value={loading ? "—" : overview?.approved_businesses ?? 0}
-          hint="Verified & live on OoruNodi"
-          icon={<BadgeCheck className="size-4" />}
+          label="Net Earnings"
+          value={loading ? "—" : formatPaiseToInr(earnings?.net_earnings_paise ?? 0)}
+          hint={`Eligible: ${formatPaiseToInr(earnings?.eligible_settlement_paise ?? 0)}`}
+          icon={<Wallet className="size-4" />}
           tone="forest"
         />
         <DashboardStatCard
-          label="Pending Applications"
-          value={loading ? "—" : overview?.pending_applications ?? 0}
-          hint={`${overview?.suspended_businesses ?? 0} suspended`}
-          icon={<Clock className="size-4" />}
+          label="Active Services"
+          value={loading ? "—" : overview?.published_services ?? 0}
+          hint={`${reviews?.summary.total_reviews ?? 0} reviews · ${avgRating}`}
+          icon={<Star className="size-4" />}
           tone="gold"
-        />
-        <DashboardStatCard
-          label="My Services"
-          value={loading ? "—" : overview?.total_services ?? 0}
-          hint={`${overview?.published_services ?? 0} published · ${overview?.draft_services ?? 0} draft · ${overview?.unpublished_services ?? 0} unpublished`}
-          icon={<Package className="size-4" />}
-          tone="forest"
         />
       </div>
 
-      {/* Quick Actions Bar */}
-      <DashboardPanel
-        title="Quick Partner Actions"
-        description="Jump directly to business verification, service pricing, or schedule updates"
-      >
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <Button variant="secondary" size="sm" className="justify-between" asChild>
-            <Link href="/business/register">
-              <span>Register Business</span>
-              <Plus className="size-3.5" />
-            </Link>
-          </Button>
-          <Button variant="secondary" size="sm" className="justify-between" asChild>
-            <Link href="/business/services/new">
-              <span>Add Service</span>
-              <Package className="size-3.5" />
-            </Link>
-          </Button>
-          <Button variant="secondary" size="sm" className="justify-between" asChild>
-            <Link href="/business/pricing">
-              <span>Manage Pricing (INR)</span>
-              <IndianRupee className="size-3.5" />
-            </Link>
-          </Button>
-          <Button variant="secondary" size="sm" className="justify-between" asChild>
-            <Link href="/business/verification">
-              <span>Verification Status</span>
-              <ShieldCheck className="size-3.5" />
-            </Link>
-          </Button>
+      {/* Secondary Operational Row */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-[#E4DEC9] bg-white px-4 py-3">
+          <p className="text-[11px] font-medium text-[#5C7065]">Upcoming Trips</p>
+          <p className="mt-1 text-lg font-bold text-[#064E3B]">{loading ? "—" : upcomingCount}</p>
         </div>
-      </DashboardPanel>
-
-      {/* Attention Required Banner */}
-      {(overview?.correction_required_businesses ?? 0) > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F5B700]/45 bg-[#FFF9EF] px-4 py-3 text-xs">
-          <div className="flex items-center gap-2.5 text-[#7A5600]">
-            <AlertTriangle className="size-4 shrink-0" />
-            <span>
-              <strong>{overview?.correction_required_businesses}</strong> business application(s) require
-              corrections before administrator approval.
-            </span>
-          </div>
-          <Button variant="secondary" size="sm" asChild>
-            <Link href="/business/verification">Inspect Corrections</Link>
-          </Button>
+        <div className="rounded-2xl border border-[#E4DEC9] bg-white px-4 py-3">
+          <p className="text-[11px] font-medium text-[#5C7065]">Completed Services</p>
+          <p className="mt-1 text-lg font-bold text-[#172B24]">{loading ? "—" : completedCount}</p>
         </div>
-      )}
+        <div className="rounded-2xl border border-[#E4DEC9] bg-white px-4 py-3">
+          <p className="text-[11px] font-medium text-[#5C7065]">Cancelled / Refunded</p>
+          <p className="mt-1 text-lg font-bold text-rose-700">{loading ? "—" : cancelledCount}</p>
+        </div>
+        <div className="rounded-2xl border border-[#E4DEC9] bg-white px-4 py-3">
+          <p className="text-[11px] font-medium text-[#5C7065]">Customer Rating</p>
+          <p className="mt-1 text-lg font-bold text-[#172B24]">{loading ? "—" : avgRating}</p>
+        </div>
+      </div>
 
-      {/* Services Requiring Attention */}
-      {attention.length > 0 && (
+      {/* Recent Bookings & Lightweight Activity Chart */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <DashboardPanel
-          title={`Services Requiring Attention (${attention.length})`}
-          description="Drafts missing pricing/availability or listings paused during moderation"
-          contentClassName="p-0"
+          title="Recent Bookings & Orders"
+          description="Automatically confirmed after verified Cashfree payment"
           actions={
-            <Link href="/business/services" className="text-xs font-medium text-[#126B45] hover:underline">
-              Manage all services
+            <Link href="/business/bookings" className="text-xs font-semibold text-[#126B45] hover:underline">
+              View All Bookings
             </Link>
           }
+          className="lg:col-span-8"
+          contentClassName="p-0"
         >
-          <div className="divide-y divide-slate-100">
-            {attention.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-slate-900">{item.title}</p>
-                    <Badge
-                      variant={item.publication_status === "unpublished" ? "sunset" : "gold"}
-                      className="text-[10px] capitalize"
-                    >
-                      {item.publication_status}
-                    </Badge>
+          {loading ? (
+            <div className="flex items-center gap-2 p-6 text-xs text-[#5C7065]">
+              <Loader2 className="size-4 animate-spin text-[#126B45]" />
+              Loading recent bookings...
+            </div>
+          ) : bookings.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                title="No bookings yet"
+                description="Confirmed tourist bookings will appear here automatically."
+              />
+            </div>
+          ) : (
+            <div className="divide-y divide-[#EDE8D8]">
+              {bookings.slice(0, 5).map((bk) => (
+                <div key={bk.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-semibold text-[#064E3B]">{bk.booking_ref}</span>
+                      <Badge variant={bk.status === "confirmed" || bk.status === "completed" ? "forest" : "neutral"}>
+                        {bk.status.replace(/_/g, " ")}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 truncate font-semibold text-[#172B24]">
+                      {bk.service_title || "Service"} · {bk.tourist_name || "Guest"}
+                    </p>
+                    <p className="text-[11px] text-[#5C7065]">
+                      {bk.service_start_date} · {bk.guest_count} guest(s)
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    {item.business_name} · {item.attention_reason}
-                  </p>
+                  <div className="text-right">
+                    <p className="font-bold text-[#172B24]">{formatPaiseToInr(bk.total_paise)}</p>
+                    <p className="text-[11px] text-[#126B45]">
+                      Net {formatPaiseToInr(bk.business_earnings_paise)}
+                    </p>
+                  </div>
                 </div>
-                <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs" asChild>
-                  <Link href={`/business/services/${item.id}`}>Fix Service</Link>
-                </Button>
+              ))}
+            </div>
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel
+          title="Booking Distribution"
+          description="Live status mix from your bookings"
+          className="lg:col-span-4"
+        >
+          <div className="space-y-3 pt-1">
+            {chartBars.map((bar) => (
+              <div key={bar.label} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-[#35473E]">{bar.label}</span>
+                  <span className="font-semibold text-[#172B24]">{bar.count}</span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#FAF7F0]">
+                  <div
+                    className={`h-full rounded-full ${bar.color} transition-all`}
+                    style={{ width: `${bar.pct}%` }}
+                  />
+                </div>
               </div>
             ))}
           </div>
         </DashboardPanel>
-      )}
+      </div>
 
+      {/* Businesses, Service Attention & Notifications */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Owned Businesses Table */}
         <DashboardPanel
-          title="My Businesses"
-          description="Application references and live verification progress"
-          className="lg:col-span-7"
-          contentClassName="p-0"
+          title={`My Businesses (${businesses.length})`}
           actions={
-            <Link
-              href="/business/businesses"
-              className="text-xs font-medium text-[#126B45] hover:underline"
-            >
-              View all
+            <Link href="/business/businesses" className="text-xs font-semibold text-[#126B45] hover:underline">
+              Manage Profile
             </Link>
           }
+          className="lg:col-span-7"
+          contentClassName="p-0"
         >
           {loading ? (
-            <div className="flex items-center gap-2 p-6 text-xs text-slate-500">
+            <div className="flex items-center gap-2 p-6 text-xs text-[#5C7065]">
               <Loader2 className="size-4 animate-spin text-[#126B45]" />
-              Loading registered businesses...
+              Loading businesses...
             </div>
           ) : businesses.length === 0 ? (
             <div className="p-6">
               <EmptyState
                 title="No businesses registered yet"
-                description="Create your first Karnataka tourism business application to get verified."
+                description="Create your business application to unlock service publishing."
                 actionLabel="Register Business"
                 onAction={() => {
                   window.location.href = "/business/register";
@@ -263,131 +326,114 @@ function BusinessOverviewContent({
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase">
-                  <tr>
-                    <th className="px-4 py-2.5">Business</th>
-                    <th className="px-4 py-2.5">Reference</th>
-                    <th className="px-4 py-2.5">Status</th>
-                    <th className="px-4 py-2.5 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {businesses.slice(0, 6).map((biz) => {
-                    const actionHref =
-                      biz.application_status === "draft" ||
-                      biz.application_status === "correction_required"
-                        ? `/business/businesses/${biz.id}/edit`
-                        : `/business/businesses/${biz.id}`;
-                    const actionLabel =
-                      biz.application_status === "draft"
-                        ? "Resume"
-                        : biz.application_status === "correction_required"
-                          ? "Fix"
-                          : "Open";
-                    return (
-                      <tr key={biz.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-slate-900">{biz.business_name}</p>
-                          {biz.locality && (
-                            <p className="text-[11px] text-slate-500">{biz.locality}</p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
-                          {biz.registration_ref}
-                        </td>
-                        <td className="px-4 py-3">
-                          <BusinessStatusBadge status={biz.application_status} />
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs" asChild>
-                            <Link href={actionHref}>
-                              {actionLabel}
-                              <ArrowRight className="size-3" />
-                            </Link>
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </DashboardPanel>
-
-        {/* Recent Notifications */}
-        <DashboardPanel
-          title="Recent Notifications"
-          description="Application verification & service moderation updates"
-          className="lg:col-span-5"
-          contentClassName="p-0"
-          actions={
-            <Link
-              href="/business/notifications"
-              className="text-xs font-medium text-[#126B45] hover:underline"
-            >
-              View all
-            </Link>
-          }
-        >
-          {loading ? (
-            <div className="p-5 text-xs text-slate-500">Loading notifications...</div>
-          ) : notifications.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">
-              <Bell className="mx-auto mb-2 size-5 text-slate-300" />
-              No notifications yet. Verification and service updates will appear here.
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {notifications.slice(0, 6).map((notif) => (
-                <div
-                  key={notif.id}
-                  className={`flex items-start justify-between gap-2 px-4 py-3 text-xs ${
-                    notif.is_read ? "bg-white" : "bg-[#EEF5F1]/60"
-                  }`}
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5">
-                      {!notif.is_read && (
-                        <span className="size-1.5 shrink-0 rounded-full bg-[#126B45]" />
-                      )}
-                      <p className="font-semibold text-slate-900">{notif.title}</p>
+            <div className="divide-y divide-[#EDE8D8]">
+              {businesses.map((biz) => (
+                <div key={biz.id} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-[#064E3B]">
+                        {biz.registration_ref}
+                      </span>
+                      <BusinessStatusBadge status={biz.application_status} />
                     </div>
-                    <p className="text-[11px] leading-relaxed text-slate-600">{notif.body}</p>
+                    <p className="mt-1 truncate text-sm font-semibold text-[#172B24]">
+                      {biz.business_name}
+                    </p>
+                    <p className="text-[11px] text-[#5C7065]">
+                      {[biz.locality, biz.district_name].filter(Boolean).join(", ") || "Karnataka"} ·{" "}
+                      {biz.contact_phone || "No public phone set"}
+                    </p>
                   </div>
-                  {!notif.is_read && (
-                    <button
-                      type="button"
-                      onClick={() => void handleMarkRead(notif.id)}
-                      title="Mark as read"
-                      className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-white hover:text-[#126B45]"
-                    >
-                      <Check className="size-3.5" />
-                    </button>
-                  )}
+                  <Button variant="secondary" size="sm" asChild>
+                    <Link href={`/business/businesses/${biz.id}`}>
+                      Open
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                  </Button>
                 </div>
               ))}
             </div>
           )}
         </DashboardPanel>
+
+        <div className="space-y-5 lg:col-span-5">
+          {attention.length > 0 && (
+            <DashboardPanel title={`Services Requiring Setup (${attention.length})`} contentClassName="p-0">
+              <div className="divide-y divide-[#EDE8D8]">
+                {attention.map((svc) => (
+                  <div key={svc.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#172B24]">{svc.title}</p>
+                      <p className="truncate text-[11px] text-amber-800">{svc.attention_reason}</p>
+                    </div>
+                    <Button variant="secondary" size="sm" asChild>
+                      <Link href={`/business/services/${svc.id}`}>Edit</Link>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </DashboardPanel>
+          )}
+
+          <DashboardPanel
+            title="Recent Notifications"
+            actions={
+              <Link href="/business/notifications" className="text-xs font-semibold text-[#126B45] hover:underline">
+                View All
+              </Link>
+            }
+            contentClassName="p-0"
+          >
+            {notifications.length === 0 ? (
+              <div className="p-4 text-xs text-[#5C7065]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Bell className="size-3.5 text-[#126B45]" />
+                  No recent alerts.
+                </span>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#EDE8D8]">
+                {notifications.slice(0, 4).map((note) => (
+                  <div key={note.id} className="flex items-start justify-between gap-2 px-4 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#172B24]">{note.title}</p>
+                      <p className="line-clamp-2 text-[11px] text-[#5C7065]">{note.body}</p>
+                    </div>
+                    {!note.is_read && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkRead(note.id)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E4DEC9] px-2 py-1 text-[10px] font-semibold text-[#064E3B] hover:bg-[#FAF7F0]"
+                      >
+                        <Check className="size-3" />
+                        Read
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </DashboardPanel>
+        </div>
+      </div>
+
+      {/* Verification Quick Icons Reference */}
+      <div className="hidden" aria-hidden="true">
+        <Store />
+        <Package />
+        <BadgeCheck />
+        <CheckCircle2 />
+        <XCircle />
+        <AlertTriangle />
       </div>
     </div>
   );
 }
 
 export default function BusinessDashboardPage() {
-  const [unreadCount, setUnreadCount] = useState(0);
-
+  const [unreadCount, setUnreadCount] = useState<number | undefined>(undefined);
   return (
-    <BusinessGuardShell
-      unreadCount={unreadCount}
-      breadcrumbs={[
-        { label: "Home", href: "/" },
-        { label: "Business Portal" },
-      ]}
-    >
+    <BusinessGuardShell breadcrumbs={[{ label: "Dashboard" }]} unreadCount={unreadCount}>
       {(ctx) => <BusinessOverviewContent {...ctx} onUnreadChange={setUnreadCount} />}
     </BusinessGuardShell>
   );

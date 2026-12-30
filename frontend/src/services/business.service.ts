@@ -145,3 +145,40 @@ export async function fetchTalukOptions(districtId: string): Promise<PublicTaluk
   );
   return res.data;
 }
+
+export interface BusinessPublicProfileUpdatePayload {
+  description?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  alternate_phone?: string | null;
+  website_url?: string | null;
+  address_line_1?: string | null;
+  address_line_2?: string | null;
+  locality?: string | null;
+  postal_code?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export async function updateApprovedBusinessProfile(
+  accessToken: string,
+  businessId: string,
+  payload: BusinessPublicProfileUpdatePayload
+): Promise<ApiResponse<BusinessOwnerDetail>> {
+  const res = await apiClient.patch<BusinessOwnerDetail>(
+    `/businesses/${encodeURIComponent(businessId)}/profile`,
+    payload,
+    { accessToken, timeoutMs: 25000 }
+  );
+  if (typeof window !== "undefined") {
+    void fetch("/api/revalidate", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ tags: ["public-businesses", "public-services", "public-home"] }),
+    }).catch(() => undefined);
+  }
+  return res;
+}

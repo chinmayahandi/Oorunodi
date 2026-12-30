@@ -1,6 +1,7 @@
 import { env } from "@/config/env";
 import { apiClient } from "@/services/api-client";
 import type {
+  AdminAttractionItem,
   AdminCategoryItem,
   AdminDestinationItem,
   AdminOverviewResponse,
@@ -10,6 +11,7 @@ import type {
   ApiResponse,
   BusinessDashboardOverviewResponse,
   OwnerNotificationRecord,
+  PaginatedAdminAttractionResponse,
   PaginatedAdminAuditLogResponse,
   PaginatedAdminDestinationResponse,
   PaginatedAdminTouristResponse,
@@ -134,6 +136,88 @@ export function updateAdminDestination(
 ): Promise<ApiResponse<AdminDestinationItem>> {
   return apiClient.patch<AdminDestinationItem>(
     `/admin/catalog/destinations/${encodeURIComponent(destinationId)}`,
+    payload,
+    { accessToken, timeoutMs: 25000 }
+  );
+}
+
+export function fetchAdminCatalogAttractions(
+  accessToken: string,
+  params?: {
+    q?: string;
+    destination_id?: string;
+    district_id?: string;
+    status?: string;
+    page?: number;
+    page_size?: number;
+  }
+): Promise<ApiResponse<PaginatedAdminAttractionResponse>> {
+  const sp = new URLSearchParams();
+  if (params?.q) sp.set("q", params.q);
+  if (params?.destination_id) sp.set("destination_id", params.destination_id);
+  if (params?.district_id) sp.set("district_id", params.district_id);
+  if (params?.status) sp.set("status", params.status);
+  if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
+  const query = sp.toString() ? `?${sp.toString()}` : "";
+  return apiClient.get<PaginatedAdminAttractionResponse>(
+    `/admin/catalog/attractions${query}`,
+    { accessToken, timeoutMs: 25000 }
+  );
+}
+
+export function createAdminAttraction(
+  accessToken: string,
+  payload: {
+    destination_id: string;
+    name: string;
+    slug?: string;
+    attraction_type?: string;
+    summary?: string | null;
+    description: string;
+    visiting_hours?: string | null;
+    entry_fees?: string | null;
+    estimated_visit_minutes?: number | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    image_url?: string | null;
+    cloudinary_public_id?: string | null;
+    accessibility_info?: string | null;
+    visitor_tips?: string | null;
+    publication_status?: "draft" | "published" | "archived";
+    is_featured?: boolean;
+  }
+): Promise<ApiResponse<AdminAttractionItem>> {
+  return apiClient.post<AdminAttractionItem>("/admin/catalog/attractions", payload, {
+    accessToken,
+    timeoutMs: 25000,
+  });
+}
+
+export function updateAdminAttraction(
+  accessToken: string,
+  attractionId: string,
+  payload: Partial<{
+    destination_id: string;
+    name: string;
+    attraction_type: string;
+    summary: string | null;
+    description: string;
+    visiting_hours: string | null;
+    entry_fees: string | null;
+    estimated_visit_minutes: number | null;
+    latitude: number | null;
+    longitude: number | null;
+    image_url: string | null;
+    cloudinary_public_id: string | null;
+    accessibility_info: string | null;
+    visitor_tips: string | null;
+    publication_status: "draft" | "published" | "archived";
+    is_featured: boolean;
+  }>
+): Promise<ApiResponse<AdminAttractionItem>> {
+  return apiClient.patch<AdminAttractionItem>(
+    `/admin/catalog/attractions/${encodeURIComponent(attractionId)}`,
     payload,
     { accessToken, timeoutMs: 25000 }
   );
@@ -325,33 +409,76 @@ export function removeTouristService(
   );
 }
 
+let cachedTouristNotifications:
+  | { token: string; expiresAt: number; value: ApiResponse<OwnerNotificationRecord[]> }
+  | null = null;
+let inflightTouristNotifications:
+  | { token: string; promise: Promise<ApiResponse<OwnerNotificationRecord[]>> }
+  | null = null;
+
+export function clearTouristNotificationsCache(): void {
+  cachedTouristNotifications = null;
+  inflightTouristNotifications = null;
+}
+
 export function fetchTouristNotifications(
   accessToken: string
 ): Promise<ApiResponse<OwnerNotificationRecord[]>> {
-  return apiClient.get<OwnerNotificationRecord[]>("/tourists/notifications", {
-    accessToken,
-    timeoutMs: 20000,
-    retries: 1,
-  });
+  const now = Date.now();
+  if (
+    cachedTouristNotifications &&
+    cachedTouristNotifications.token === accessToken &&
+    cachedTouristNotifications.expiresAt > now
+  ) {
+    return Promise.resolve(cachedTouristNotifications.value);
+  }
+  if (inflightTouristNotifications && inflightTouristNotifications.token === accessToken) {
+    return inflightTouristNotifications.promise;
+  }
+
+  const promise = apiClient
+    .get<OwnerNotificationRecord[]>("/tourists/notifications", {
+      accessToken,
+      timeoutMs: 20000,
+      retries: 1,
+    })
+    .then((res) => {
+      cachedTouristNotifications = {
+        token: accessToken,
+        expiresAt: Date.now() + 12000,
+        value: res,
+      };
+      return res;
+    })
+    .finally(() => {
+      inflightTouristNotifications = null;
+    });
+
+  inflightTouristNotifications = { token: accessToken, promise };
+  return promise;
 }
 
-export function markTouristNotificationRead(
+export async function markTouristNotificationRead(
   accessToken: string,
   notificationId: string
 ): Promise<ApiResponse<{ read: boolean }>> {
-  return apiClient.post<{ read: boolean }>(
+  const res = await apiClient.post<{ read: boolean }>(
     `/tourists/notifications/${encodeURIComponent(notificationId)}/read`,
     {},
     { accessToken, timeoutMs: 15000 }
   );
+  clearTouristNotificationsCache();
+  return res;
 }
 
-export function markAllTouristNotificationsRead(
+export async function markAllTouristNotificationsRead(
   accessToken: string
 ): Promise<ApiResponse<{ updated_count: number }>> {
-  return apiClient.post<{ updated_count: number }>(
+  const res = await apiClient.post<{ updated_count: number }>(
     "/tourists/notifications/read-all",
     {},
     { accessToken, timeoutMs: 15000 }
   );
+  clearTouristNotificationsCache();
+  return res;
 }

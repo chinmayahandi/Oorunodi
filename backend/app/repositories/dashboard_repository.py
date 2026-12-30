@@ -431,6 +431,154 @@ class DashboardRepository:
         rows = res.data or []
         return dict(rows[0]) if rows else None
 
+    def get_destination_with_district(self, destination_id: str) -> dict[str, Any] | None:
+        rows = (
+            self._service()
+            .table("destinations")
+            .select("id, district_id, name")
+            .eq("id", destination_id)
+            .is_("deleted_at", "null")
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        return dict(rows[0]) if rows else None
+
+    def list_admin_attractions(self) -> list[dict[str, Any]]:
+        client = self._service()
+        try:
+            attr_rows = (
+                client.table("tourist_attractions")
+                .select(
+                    "id, slug, destination_id, district_id, name, attraction_type, summary, "
+                    "description, visiting_hours, entry_fees, estimated_visit_minutes, "
+                    "latitude, longitude, image_url, cloudinary_public_id, accessibility_info, "
+                    "visitor_tips, publication_status, is_featured, created_at, updated_at"
+                )
+                .is_("deleted_at", "null")
+                .order("is_featured", desc=True)
+                .order("name")
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            return []
+
+        fetched = _run_parallel(
+            {
+                "destinations": lambda: (
+                    client.table("destinations").select("id, name").execute().data or []
+                ),
+                "districts": lambda: (
+                    client.table("districts").select("id, name").execute().data or []
+                ),
+            }
+        )
+        dest_map = {str(d["id"]): str(d["name"]) for d in fetched["destinations"]}
+        dist_map = {str(d["id"]): str(d["name"]) for d in fetched["districts"]}
+
+        items: list[dict[str, Any]] = []
+        for row in attr_rows:
+            dest_id = str(row["destination_id"])
+            dist_id = str(row["district_id"])
+            items.append(
+                {
+                    **row,
+                    "id": str(row["id"]),
+                    "destination_id": dest_id,
+                    "destination_name": dest_map.get(dest_id),
+                    "district_id": dist_id,
+                    "district_name": dist_map.get(dist_id),
+                    "latitude": float(row["latitude"]) if row.get("latitude") is not None else None,
+                    "longitude": float(row["longitude"]) if row.get("longitude") is not None else None,
+                }
+            )
+        return items
+
+    def create_admin_attraction(self, payload: dict[str, Any]) -> dict[str, Any]:
+        client = self._service()
+        base_slug = _slugify(payload.get("slug") or payload["name"])
+        candidate_slug = base_slug
+        existing = (
+            client.table("tourist_attractions")
+            .select("id")
+            .eq("slug", candidate_slug)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if existing:
+            suffix = int(datetime.now(timezone.utc).timestamp()) % 10000
+            candidate_slug = f"{base_slug}-{suffix}"
+
+        insert_row = {
+            "destination_id": payload["destination_id"],
+            "district_id": payload["district_id"],
+            "slug": candidate_slug,
+            "name": payload["name"].strip(),
+            "attraction_type": str(payload.get("attraction_type") or "landmark").strip(),
+            "summary": payload.get("summary"),
+            "description": payload["description"].strip(),
+            "visiting_hours": payload.get("visiting_hours"),
+            "entry_fees": payload.get("entry_fees"),
+            "estimated_visit_minutes": payload.get("estimated_visit_minutes"),
+            "latitude": payload.get("latitude"),
+            "longitude": payload.get("longitude"),
+            "image_url": payload.get("image_url"),
+            "cloudinary_public_id": payload.get("cloudinary_public_id"),
+            "accessibility_info": payload.get("accessibility_info"),
+            "visitor_tips": [
+                line.strip()
+                for line in str(payload.get("visitor_tips") or "").splitlines()
+                if line.strip()
+            ],
+            "publication_status": payload.get("publication_status", "published"),
+            "is_featured": bool(payload.get("is_featured", False)),
+        }
+        res = client.table("tourist_attractions").insert(insert_row).execute()
+        rows = res.data or []
+        if not rows:
+            raise RuntimeError("Attraction creation failed.")
+        return dict(rows[0])
+
+    def update_admin_attraction(
+        self, *, attraction_id: str, updates: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        client = self._service()
+        if "visitor_tips" in updates and not isinstance(updates["visitor_tips"], list):
+            updates = {
+                **updates,
+                "visitor_tips": [
+                    line.strip()
+                    for line in str(updates["visitor_tips"] or "").splitlines()
+                    if line.strip()
+                ],
+            }
+        if not updates:
+            rows = (
+                client.table("tourist_attractions")
+                .select("*")
+                .eq("id", attraction_id)
+                .is_("deleted_at", "null")
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+            return dict(rows[0]) if rows else None
+        res = (
+            client.table("tourist_attractions")
+            .update(updates)
+            .eq("id", attraction_id)
+            .is_("deleted_at", "null")
+            .execute()
+        )
+        rows = res.data or []
+        return dict(rows[0]) if rows else None
+
     def list_admin_categories(self) -> list[dict[str, Any]]:
         client = self._service()
         fetched = _run_parallel(

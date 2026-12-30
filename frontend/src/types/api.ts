@@ -35,8 +35,9 @@ export interface HealthStatus {
   integrations_configured: {
     supabase: boolean;
     cloudinary: boolean;
+    resend?: boolean;
+    cashfree?: boolean;
     razorpay: boolean;
-    gemini: boolean;
   };
   integration_statuses?: {
     supabase?: IntegrationConnectionState;
@@ -222,6 +223,7 @@ export interface BusinessSummary {
   district_id?: string | null;
   district_name?: string | null;
   locality?: string | null;
+  contact_phone?: string | null;
   verification_status: "draft" | "pending" | "approved" | "rejected" | "suspended";
   application_status: ApplicationStatusType;
   publication_status: "draft" | "published" | "unpublished" | "archived";
@@ -266,6 +268,8 @@ export interface BusinessOwnerDetail {
     taluk_id?: string | null;
     taluk_name?: string | null;
     postal_code?: string;
+    latitude?: number | null;
+    longitude?: number | null;
   };
   categories: BusinessCategoryRecord[];
   images: BusinessImageRecord[];
@@ -500,6 +504,8 @@ export interface ServiceListItem {
   summary?: string | null;
   district_name?: string | null;
   locality?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   publication_status: ServicePublicationStatus;
   is_active: boolean;
   primary_image_url?: string | null;
@@ -632,6 +638,40 @@ export interface AdminDestinationItem {
 
 export interface PaginatedAdminDestinationResponse {
   items: AdminDestinationItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface AdminAttractionItem {
+  id: string;
+  slug: string;
+  destination_id: string;
+  destination_name?: string | null;
+  district_id: string;
+  district_name?: string | null;
+  name: string;
+  attraction_type: string;
+  summary?: string | null;
+  description: string;
+  visiting_hours?: string | null;
+  entry_fees?: string | null;
+  estimated_visit_minutes?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  image_url?: string | null;
+  cloudinary_public_id?: string | null;
+  accessibility_info?: string | null;
+  visitor_tips?: string | null;
+  publication_status: "draft" | "published" | "archived";
+  is_featured: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface PaginatedAdminAttractionResponse {
+  items: AdminAttractionItem[];
   total: number;
   page: number;
   page_size: number;
@@ -804,6 +844,13 @@ export interface BookingQuoteResponse {
   platform_commission_paise: number;
   business_earnings_paise: number;
   commission_source: "global" | "category" | "business";
+  nightly_breakdown?: Array<{
+    date: string;
+    unit_price_paise: number;
+    rooms_count: number;
+    line_total_paise: number;
+    season_name?: string | null;
+  }>;
   cancellation_policy: Record<string, unknown>;
   is_test_mode: boolean;
 }
@@ -871,7 +918,10 @@ export interface BookingDetailOut {
   service_id: string;
   service_title?: string | null;
   service_slug?: string | null;
+  service_image_url?: string | null;
+  destination_label?: string | null;
   category_slug?: string | null;
+  confirmation_email_sent?: boolean;
   status: string;
   currency: string;
   quantity: number;
@@ -1031,6 +1081,10 @@ export interface ServiceDateAvailabilityOut {
   total_capacity: number;
   reserved_capacity: number;
   remaining_capacity: number;
+  unit_price_paise?: number | null;
+  base_price_paise?: number | null;
+  discount_percent?: number;
+  season_name?: string | null;
   slots: ServiceSlotAvailabilityOut[];
   confirmed_bookings_count: number;
 }
@@ -1041,6 +1095,10 @@ export interface ServiceAvailabilityCalendarResponse {
   is_temporarily_unavailable: boolean;
   unavailability_reason?: string | null;
   max_bookable_quantity: number;
+  start_date?: string | null;
+  end_date?: string | null;
+  booking_window_days?: number;
+  currency?: string;
   days: ServiceDateAvailabilityOut[];
 }
 

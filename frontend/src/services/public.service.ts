@@ -5,6 +5,8 @@ import type {
   ContactInquiryPayload,
   ContactInquiryResult,
   PaginatedData,
+  PublicAttractionDetail,
+  PublicAttractionSummary,
   PublicBusinessDetail,
   PublicBusinessSummary,
   PublicCategoryDetail,
@@ -81,7 +83,7 @@ export const getPublicDistrictDetail = cache(
     try {
       const res = await apiClient.get<PublicDistrictDetail>(
         `/public/districts/${encodeURIComponent(slug)}`,
-        { next: { revalidate: 3600, tags: ["public-districts", `district-${slug}`] } }
+        { next: { revalidate: 60, tags: ["public-districts", `district-${slug}`] } }
       );
       return res.data;
     } catch {
@@ -131,11 +133,57 @@ export async function getPublicDestinations(params?: {
 }
 
 export const getPublicDestinationDetail = cache(
-  async (slug: string): Promise<PublicDestinationDetail | null> => {
+  async (
+    slug: string,
+    params?: { start_date?: string; end_date?: string; travelers?: number }
+  ): Promise<PublicDestinationDetail | null> => {
     try {
+      const suffix = qs(params ?? {});
+      const hasFilters = Boolean(suffix);
       const res = await apiClient.get<PublicDestinationDetail>(
-        `/public/destinations/${encodeURIComponent(slug)}`,
-        { next: { revalidate: 3600, tags: ["public-destinations", `destination-${slug}`] } }
+        `/public/destinations/${encodeURIComponent(slug)}${suffix}`,
+        hasFilters
+          ? { cache: "no-store", timeoutMs: 15000 }
+          : { next: { revalidate: 60, tags: ["public-destinations", `destination-${slug}`] } }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+);
+
+export async function getPublicAttractions(params?: {
+  destination_id?: string;
+  district?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<PaginatedData<PublicAttractionSummary> | null> {
+  try {
+    const res = await apiClient.get<PaginatedData<PublicAttractionSummary>>(
+      `/public/attractions${qs(params ?? {})}`,
+      { next: { revalidate: 60, tags: ["public-destinations"] } }
+    );
+    return res.data;
+  } catch {
+    return null;
+  }
+}
+
+export const getPublicAttractionDetail = cache(
+  async (
+    slug: string,
+    params?: { start_date?: string; end_date?: string; travelers?: number }
+  ): Promise<PublicAttractionDetail | null> => {
+    try {
+      const suffix = qs(params ?? {});
+      const hasFilters = Boolean(suffix);
+      const res = await apiClient.get<PublicAttractionDetail>(
+        `/public/attractions/${encodeURIComponent(slug)}${suffix}`,
+        hasFilters
+          ? { cache: "no-store", timeoutMs: 15000 }
+          : { next: { revalidate: 60, tags: ["public-destinations", `attraction-${slug}`] } }
       );
       return res.data;
     } catch {
@@ -202,6 +250,8 @@ export async function getPublicServices(params?: {
   q?: string;
   min_price_paise?: number;
   max_price_paise?: number;
+  min_rating?: number;
+  available_date?: string;
   difficulty?: string;
   language?: string;
   capacity?: number;
@@ -345,6 +395,11 @@ export async function searchPublicContent(params: {
   entity_type?: string;
   district?: string;
   category?: string;
+  min_price_paise?: number;
+  max_price_paise?: number;
+  min_rating?: number;
+  available_date?: string;
+  capacity?: number;
   sort?: string;
   page?: number;
   page_size?: number;
@@ -368,17 +423,33 @@ export async function getSearchSuggestions(
   }
 }
 
-export const getMapLocations = cache(async (district?: string): Promise<PublicMapMarker[]> => {
+const fetchMapLocationsByQuery = cache(async (query: string): Promise<PublicMapMarker[]> => {
   try {
     const res = await apiClient.get<PublicMapMarker[]>(
-      `/public/map/locations${qs({ district })}`,
-      { next: { revalidate: 300, tags: ["public-destinations", "public-businesses"] } }
+      `/public/map/locations${query}`,
+      { next: { revalidate: 300, tags: ["public-destinations", "public-businesses", "public-services"] } }
     );
     return res.data;
   } catch {
     return [];
   }
 });
+
+export async function getMapLocations(
+  params?:
+    | string
+    | {
+        district?: string;
+        category?: string;
+        marker_type?: string;
+      }
+): Promise<PublicMapMarker[]> {
+  const queryObj =
+    typeof params === "string"
+      ? { district: params }
+      : params ?? {};
+  return fetchMapLocationsByQuery(qs(queryObj));
+}
 
 export async function submitContactInquiry(
   payload: ContactInquiryPayload

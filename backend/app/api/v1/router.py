@@ -10,9 +10,11 @@ from app.api.v1 import (
     health,
     payments,
     public,
+    reviews,
     services,
     storage,
     tourists,
+    trip_planner,
     users,
     webhooks,
 )
@@ -26,6 +28,8 @@ api_v1_router.include_router(businesses.router)
 api_v1_router.include_router(services.router)
 api_v1_router.include_router(bookings.router)
 api_v1_router.include_router(payments.router)
+api_v1_router.include_router(reviews.router)
+api_v1_router.include_router(trip_planner.router)
 api_v1_router.include_router(admin.router)
 api_v1_router.include_router(storage.router)
 api_v1_router.include_router(public.router)

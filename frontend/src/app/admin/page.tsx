@@ -34,6 +34,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { getUserFriendlyErrorMessage } from "@/lib/error-handler";
 import { fetchAdminBusinesses, invalidateAdminPublicCache } from "@/services/admin.service";
 import { fetchAdminOverview } from "@/services/dashboard.service";
 import type {
@@ -60,7 +61,7 @@ function AdminOverviewContent({ accessToken, adminSummary }: AdminSessionContext
       setOverview(overviewRes.data);
       setPendingItems(activeQueueRes.data.items);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not load console metrics.");
+      setErrorMsg(getUserFriendlyErrorMessage(err, "data"));
     } finally {
       setLoading(false);
     }
@@ -130,35 +131,50 @@ function AdminOverviewContent({ accessToken, adminSummary }: AdminSessionContext
         }
       />
 
-      {errorMsg && <ErrorState title="Dashboard Load Error" message={errorMsg} />}
+      {errorMsg && (
+        <ErrorState
+          title="Could not load dashboard"
+          message={errorMsg}
+          onRetry={() => void loadOverview()}
+          retrying={loading}
+        />
+      )}
 
       {/* Primary KPI Row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <DashboardStatCard
           label="Registered Tourists"
-          value={loading ? "—" : overview?.total_tourists ?? 0}
-          hint={`${overview?.total_business_owners ?? 0} business owner account(s)`}
+          value={loading || !overview ? "—" : overview.total_tourists}
+          hint={overview ? `${overview.total_business_owners ?? 0} business owner account(s)` : "—"}
           icon={<Users className="size-4" />}
           tone="default"
         />
         <DashboardStatCard
           label="Registered Businesses"
-          value={loading ? "—" : overview?.total_businesses ?? 0}
-          hint={`${overview?.approved_businesses ?? 0} approved · ${overview?.draft_businesses ?? 0} draft(s)`}
+          value={loading || !overview ? "—" : overview.total_businesses}
+          hint={
+            overview
+              ? `${overview.approved_businesses ?? 0} approved · ${overview.draft_businesses ?? 0} draft(s)`
+              : "—"
+          }
           icon={<Building2 className="size-4" />}
           tone="forest"
         />
         <DashboardStatCard
           label="Pending Applications"
-          value={loading ? "—" : overview?.pending_verification_applications ?? 0}
-          hint={`${overview?.correction_required_applications ?? 0} awaiting owner correction`}
+          value={loading || !overview ? "—" : overview.pending_verification_applications}
+          hint={overview ? `${overview.correction_required_applications ?? 0} awaiting owner correction` : "—"}
           icon={<Clock className="size-4" />}
           tone="gold"
         />
         <DashboardStatCard
           label="Services Catalog"
-          value={loading ? "—" : overview?.total_services ?? 0}
-          hint={`${overview?.published_services ?? 0} published · ${overview?.unpublished_services ?? 0} unpublished`}
+          value={loading || !overview ? "—" : overview.total_services}
+          hint={
+            overview
+              ? `${overview.published_services ?? 0} published · ${overview.unpublished_services ?? 0} unpublished`
+              : "—"
+          }
           icon={<Package className="size-4" />}
           tone="forest"
         />
@@ -168,29 +184,29 @@ function AdminOverviewContent({ accessToken, adminSummary }: AdminSessionContext
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <DashboardStatCard
           label="Approved Businesses"
-          value={loading ? "—" : overview?.approved_businesses ?? 0}
+          value={loading || !overview ? "—" : overview.approved_businesses}
           hint="Live on public directory"
           icon={<BadgeCheck className="size-4" />}
           tone="forest"
         />
         <DashboardStatCard
           label="Correction Required"
-          value={loading ? "—" : overview?.correction_required_applications ?? 0}
+          value={loading || !overview ? "—" : overview.correction_required_applications}
           hint="Returned for partner edits"
           icon={<AlertTriangle className="size-4" />}
           tone="gold"
         />
         <DashboardStatCard
           label="Suspended Businesses"
-          value={loading ? "—" : overview?.suspended_businesses ?? 0}
-          hint={`${overview?.rejected_businesses ?? 0} rejected`}
+          value={loading || !overview ? "—" : overview.suspended_businesses}
+          hint={overview ? `${overview.rejected_businesses ?? 0} rejected` : "—"}
           icon={<XCircle className="size-4" />}
           tone="sunset"
         />
         <DashboardStatCard
           label="Published Destinations"
-          value={loading ? "—" : overview?.published_destinations ?? 0}
-          hint={`${overview?.total_destinations ?? 0} total Karnataka destinations`}
+          value={loading || !overview ? "—" : overview.published_destinations}
+          hint={overview ? `${overview.total_destinations ?? 0} total Karnataka destinations` : "—"}
           icon={<Layers className="size-4" />}
           tone="default"
         />

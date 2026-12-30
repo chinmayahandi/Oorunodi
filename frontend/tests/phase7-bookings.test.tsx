@@ -214,12 +214,16 @@ describe("Phase 7 Booking, Cashfree, QR & Finance Navigation", () => {
 
     render(<ServiceBookingForm service={MOCK_SERVICE} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /check price/i }));
+    // Automatic quote runs cleanly without requiring a manual "Check Price" click
     await waitFor(() => expect(quoteSpy).toHaveBeenCalledTimes(1));
     const badges = await screen.findAllByText(/3 left/i);
     expect(badges.length).toBeGreaterThanOrEqual(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /book & pay now/i }));
+    // Plus/Minus room selector works within capacity bounds
+    fireEvent.click(screen.getByRole("button", { name: "Increase Rooms" }));
+    await waitFor(() => expect(quoteSpy.mock.calls.length).toBeGreaterThanOrEqual(2));
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Booking & Pay Now/i }));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(orderSpy).toHaveBeenCalledWith("tourist-jwt", "bk-1"));
     await waitFor(() => expect(checkoutSpy).toHaveBeenCalledWith("session_cf-ord-1"));

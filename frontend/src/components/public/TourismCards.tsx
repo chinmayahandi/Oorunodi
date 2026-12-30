@@ -210,8 +210,8 @@ export function PublicCategoryCard({ category }: { category: PublicCategoryItem 
       className="group flex h-full flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#126B45]/40 hover:shadow-md sm:p-4"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#126B45]/10 text-[#126B45] transition-colors group-hover:bg-[#126B45] group-hover:text-white sm:size-10">
-          <Icon className="size-4.5 sm:size-5" aria-hidden="true" />
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#126B45]/10 text-[#126B45] transition-all duration-200 group-hover:scale-105 group-hover:bg-[#126B45] group-hover:text-white sm:size-10">
+          <Icon className="size-4.5 transition-transform duration-200 group-hover:scale-110 sm:size-5" aria-hidden="true" />
         </div>
         {category.published_service_count > 0 && (
           <Badge variant="forest" className="text-[11px]">
@@ -300,15 +300,15 @@ export function PublicBusinessCard({ business }: { business: PublicBusinessSumma
 
 export function PublicServiceCard({ service }: { service: PublicServiceSummary }) {
   return (
-    <Card className="flex h-full flex-col overflow-hidden transition-all duration-150 hover:border-forest/35 hover:shadow-md">
-      <div className="relative aspect-[16/10] w-full bg-muted">
+    <Card className="group flex h-full flex-col overflow-hidden transition-all duration-150 hover:-translate-y-0.5 hover:border-forest/35 hover:shadow-md">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
         {service.primary_image_url ? (
           <Image
             src={optimizeCloudinaryUrl(service.primary_image_url, 640) ?? service.primary_image_url}
             alt={service.title}
             fill
             sizes="(max-width: 768px) 100vw, 33vw"
-            className="object-cover"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
           <div className="flex h-full items-center justify-center bg-secondary text-sm font-semibold text-forest">

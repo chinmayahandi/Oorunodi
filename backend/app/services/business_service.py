@@ -19,6 +19,7 @@ from app.schemas.business import (
     BusinessDraftCreateRequest,
     BusinessDraftUpdateRequest,
     BusinessOwnerDetail,
+    BusinessPublicProfileUpdateRequest,
     BusinessSubmitRequest,
     validate_category_details_for_slug,
 )
@@ -423,6 +424,77 @@ class BusinessService:
             actor_user_id=owner.user_id,
             actor_role="business_owner",
             event_type="business_draft_updated",
+            resource_type="businesses",
+            resource_id=business_id,
+            request_id=request_id,
+        )
+        updated = self.repo.get_business_bundle(business_id=business_id, include_admin_notes=False)
+        assert updated is not None
+        return BusinessOwnerDetail(**updated)
+
+    def update_public_profile(
+        self,
+        *,
+        owner: AuthenticatedUser,
+        business_id: str,
+        payload: BusinessPublicProfileUpdateRequest,
+        request_id: str | None = None,
+    ) -> BusinessOwnerDetail:
+        existing = self.repo.get_business_bundle(business_id=business_id, include_admin_notes=False)
+        if not existing or str(existing["owner_user_id"]) != owner.user_id:
+            raise AppException(
+                message="Business not found.",
+                code="BUSINESS_NOT_FOUND",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        app_status = str(existing["application_status"])
+        if app_status in ("rejected", "suspended"):
+            raise AppException(
+                message=f"Business profile cannot be updated while '{app_status}'.",
+                code="INVALID_EDIT_STATE",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        biz_patch: dict[str, Any] = {}
+        addr_patch: dict[str, Any] = {}
+        if payload.description is not None:
+            biz_patch["description"] = payload.description.strip() or None
+        if payload.contact_email is not None:
+            biz_patch["contact_email"] = str(payload.contact_email).strip().lower()
+        if payload.contact_phone is not None:
+            biz_patch["contact_phone"] = payload.contact_phone
+        if payload.alternate_phone is not None:
+            biz_patch["alternate_phone"] = payload.alternate_phone
+        if payload.website_url is not None:
+            biz_patch["website_url"] = payload.website_url.strip() or None
+        if payload.locality is not None:
+            cleaned_loc = payload.locality.strip() or None
+            biz_patch["locality"] = cleaned_loc
+            if cleaned_loc is not None:
+                addr_patch["locality"] = cleaned_loc
+        if payload.address_line_1 is not None and payload.address_line_1.strip():
+            addr_patch["address_line_1"] = payload.address_line_1.strip()
+        if payload.address_line_2 is not None:
+            addr_patch["address_line_2"] = payload.address_line_2.strip() or None
+        if payload.postal_code is not None:
+            addr_patch["postal_code"] = payload.postal_code
+        if payload.latitude is not None:
+            addr_patch["latitude"] = payload.latitude
+        if payload.longitude is not None:
+            addr_patch["longitude"] = payload.longitude
+
+        self.repo.update_approved_public_profile(
+            business_id=business_id,
+            business_patch=biz_patch,
+            address_patch=addr_patch,
+        )
+        if app_status == "approved":
+            invalidate_public_cache()
+
+        self.audit.record_event(
+            actor_user_id=owner.user_id,
+            actor_role="business_owner",
+            event_type="business_public_profile_updated",
             resource_type="businesses",
             resource_id=business_id,
             request_id=request_id,

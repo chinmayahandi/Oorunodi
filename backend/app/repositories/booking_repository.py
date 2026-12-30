@@ -556,7 +556,7 @@ class BookingRepository:
                 ),
                 "services": lambda: (
                     client.table("services")
-                    .select("id, title, slug")
+                    .select("id, title, slug, district_id, locality")
                     .in_("id", service_ids)
                     .execute()
                     .data
@@ -604,6 +604,57 @@ class BookingRepository:
         biz_map = {str(b["id"]): dict(b) for b in fetched["businesses"]}
         svc_map = {str(s["id"]): dict(s) for s in fetched["services"]}
 
+        svc_img_map: dict[str, str] = {}
+        dist_map: dict[str, str] = {}
+        email_sent_bookings: set[str] = set()
+        try:
+            img_rows = (
+                client.table("service_images")
+                .select("service_id, secure_url, is_primary, sort_order")
+                .in_("service_id", service_ids)
+                .eq("is_active", True)
+                .order("is_primary", desc=True)
+                .order("sort_order")
+                .execute()
+                .data
+                or []
+            )
+            for im in img_rows:
+                sid = str(im.get("service_id") or "")
+                if sid and sid not in svc_img_map and im.get("secure_url"):
+                    svc_img_map[sid] = str(im["secure_url"])
+
+            dist_ids = sorted(
+                {str(s["district_id"]) for s in fetched["services"] if s.get("district_id")}
+            )
+            if dist_ids:
+                d_rows = (
+                    client.table("districts")
+                    .select("id, name")
+                    .in_("id", dist_ids)
+                    .execute()
+                    .data
+                    or []
+                )
+                dist_map = {str(d["id"]): str(d["name"]) for d in d_rows if d.get("name")}
+
+            idem_keys = [f"bk_confirmed_{bid}" for bid in booking_ids]
+            el_rows = (
+                client.table("email_logs")
+                .select("idempotency_key, status")
+                .in_("idempotency_key", idem_keys)
+                .execute()
+                .data
+                or []
+            )
+            for el in el_rows:
+                if str(el.get("status") or "").lower() in ("sent", "delivered"):
+                    key = str(el.get("idempotency_key") or "")
+                    if key.startswith("bk_confirmed_"):
+                        email_sent_bookings.add(key.removeprefix("bk_confirmed_"))
+        except Exception:
+            pass
+
         pay_map: dict[str, list[dict[str, Any]]] = {}
         for p in fetched["payments"]:
             pay_map.setdefault(str(p["booking_id"]), []).append(dict(p))
@@ -624,6 +675,11 @@ class BookingRepository:
             prof = prof_map.get(str(b["tourist_user_id"]), {})
             biz = biz_map.get(str(b["business_id"]), {})
             svc = svc_map.get(str(b["service_id"]), {})
+            loc_parts = [
+                str(svc["locality"]).strip() if svc.get("locality") else "",
+                dist_map.get(str(svc.get("district_id") or ""), ""),
+            ]
+            dest_label = ", ".join([p for p in loc_parts if p]) or None
             out.append(
                 {
                     **b,
@@ -633,6 +689,9 @@ class BookingRepository:
                     "business_name": biz.get("business_name"),
                     "service_title": svc.get("title"),
                     "service_slug": svc.get("slug"),
+                    "service_image_url": svc_img_map.get(str(b["service_id"])),
+                    "destination_label": dest_label,
+                    "confirmation_email_sent": bid in email_sent_bookings,
                     "payments": pay_map.get(bid, []),
                     "refunds": ref_map.get(bid, []),
                     "ticket": ticket_map.get(bid),

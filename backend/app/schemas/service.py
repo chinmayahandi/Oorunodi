@@ -343,7 +343,7 @@ class SeasonalPricingRuleInput(BaseModel):
 
 class ServicePricingUpdateRequest(BaseModel):
     pricing: list[ServicePricingTierInput] = Field(min_length=1, max_length=12)
-    seasonal_pricing: list[SeasonalPricingRuleInput] = Field(default_factory=list, max_length=20)
+    seasonal_pricing: list[SeasonalPricingRuleInput] = Field(default_factory=list, max_length=180)
 
     @model_validator(mode="after")
     def check_seasonal_determinism(self) -> "ServicePricingUpdateRequest":
@@ -408,7 +408,7 @@ class ServiceAvailabilityUpdateRequest(BaseModel):
     default_capacity: int = Field(default=1, ge=0, le=50000)
     is_temporarily_unavailable: bool = False
     unavailability_reason: str | None = Field(default=None, max_length=250)
-    date_overrides: list[AvailabilityDateOverrideInput] = Field(default_factory=list, max_length=90)
+    date_overrides: list[AvailabilityDateOverrideInput] = Field(default_factory=list, max_length=365)
 
     @field_validator("available_weekdays")
     @classmethod
@@ -465,6 +465,8 @@ class ServiceCreateRequest(BaseModel):
     district_id: str | None = Field(default=None, max_length=64)
     locality: str | None = Field(default=None, max_length=140)
     location_label: str | None = Field(default=None, max_length=220)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
     included_items: list[str] = Field(default_factory=list)
     excluded_items: list[str] = Field(default_factory=list)
     category_details: dict[str, Any] = Field(default_factory=dict)
@@ -485,6 +487,8 @@ class ServiceUpdateRequest(BaseModel):
     district_id: str | None = Field(default=None, max_length=64)
     locality: str | None = Field(default=None, max_length=140)
     location_label: str | None = Field(default=None, max_length=220)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
     included_items: list[str] | None = None
     excluded_items: list[str] | None = None
     category_details: dict[str, Any] | None = None
@@ -497,6 +501,12 @@ class ServiceUpdateRequest(BaseModel):
 
 class ServiceStatusActionRequest(BaseModel):
     action: ServiceStatusAction
+
+
+class ServiceImageManageRequest(BaseModel):
+    cover_image_id: str | None = None
+    ordered_image_ids: list[str] | None = None
+    remove_image_id: str | None = None
 
 
 class AdminServiceModerationRequest(BaseModel):
@@ -598,6 +608,8 @@ class ServiceListItem(BaseModel):
     summary: str | None = None
     district_name: str | None = None
     locality: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     publication_status: ServicePublicationStatus
     is_active: bool = True
     primary_image_url: str | None = None

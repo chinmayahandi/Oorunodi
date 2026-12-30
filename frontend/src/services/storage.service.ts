@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { isBrowserOffline, STANDARD_ERROR_MESSAGES } from "@/lib/error-handler";
 import { ApiClientError, apiClient } from "@/services/api-client";
 import type { ApiResponse, MediaAsset } from "@/types/api";
 
@@ -11,7 +12,8 @@ export type UploadAssetScope =
   | "service_image"
   | "service_cover"
   | "service_gallery"
-  | "destination_image";
+  | "destination_image"
+  | "review_image";
 
 export interface UploadAssetOptions {
   scope: UploadAssetScope;
@@ -19,6 +21,7 @@ export interface UploadAssetOptions {
   businessId?: string;
   serviceId?: string;
   destinationId?: string;
+  districtId?: string;
   documentType?:
     | "registration"
     | "identity"
@@ -46,6 +49,7 @@ export function uploadMediaAsset(
   if (options.businessId) formData.append("business_id", options.businessId);
   if (options.serviceId) formData.append("service_id", options.serviceId);
   if (options.destinationId) formData.append("destination_id", options.destinationId);
+  if (options.districtId) formData.append("district_id", options.districtId);
   if (options.documentType) formData.append("document_type", options.documentType);
   if (options.categoryId) formData.append("category_id", options.categoryId);
   if (options.documentLabel) formData.append("document_label", options.documentLabel);
@@ -73,7 +77,10 @@ export function uploadMediaAsset(
         }
         reject(
           new ApiClientError({
-            message: parsed?.error?.message ?? `Upload failed with status ${xhr.status}.`,
+            message:
+              xhr.status >= 500
+                ? STANDARD_ERROR_MESSAGES.uploadFailed
+                : parsed?.error?.message ?? STANDARD_ERROR_MESSAGES.uploadFailed,
             status: xhr.status,
             code: parsed?.error?.code ?? `HTTP_${xhr.status}`,
             requestId: parsed?.meta?.request_id,
@@ -82,7 +89,7 @@ export function uploadMediaAsset(
       } catch {
         reject(
           new ApiClientError({
-            message: `Upload failed with HTTP ${xhr.status}.`,
+            message: STANDARD_ERROR_MESSAGES.uploadFailed,
             status: xhr.status,
             code: `HTTP_${xhr.status}`,
           })
@@ -93,8 +100,10 @@ export function uploadMediaAsset(
     xhr.onerror = () => {
       reject(
         new ApiClientError({
-          message: "Network error occurred during media upload.",
-          code: "UPLOAD_NETWORK_ERROR",
+          message: isBrowserOffline()
+            ? STANDARD_ERROR_MESSAGES.offline
+            : STANDARD_ERROR_MESSAGES.uploadFailed,
+          code: isBrowserOffline() ? "OFFLINE" : "UPLOAD_NETWORK_ERROR",
           isNetworkError: true,
         })
       );
@@ -103,7 +112,7 @@ export function uploadMediaAsset(
     xhr.ontimeout = () => {
       reject(
         new ApiClientError({
-          message: "Media upload timed out.",
+          message: STANDARD_ERROR_MESSAGES.timeout,
           code: "UPLOAD_TIMEOUT",
           isTimeout: true,
         })

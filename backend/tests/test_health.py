@@ -34,7 +34,6 @@ def test_v1_health_endpoint(client: TestClient) -> None:
         "resend": False,
         "cashfree": False,
         "razorpay": False,
-        "gemini": False,
     }
 
 

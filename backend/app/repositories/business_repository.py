@@ -441,6 +441,34 @@ class BusinessRepository:
         if category_entries is not None:
             self._sync_business_categories(business_id=business_id, category_entries=category_entries)
 
+    def update_approved_public_profile(
+        self,
+        *,
+        business_id: str,
+        business_patch: dict[str, Any],
+        address_patch: dict[str, Any],
+    ) -> None:
+        """Update authorized public profile & contact details without altering verification state."""
+        client = self._service()
+        if business_patch:
+            client.table("businesses").update(business_patch).eq("id", business_id).execute()
+
+        if address_patch:
+            existing_addr = (
+                client.table("business_addresses")
+                .select("id")
+                .eq("business_id", business_id)
+                .eq("is_primary", True)
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+            if existing_addr:
+                client.table("business_addresses").update(address_patch).eq(
+                    "id", str(existing_addr[0]["id"])
+                ).execute()
+
     def get_business_bundle(
         self,
         *,

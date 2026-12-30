@@ -38,6 +38,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
         "RESEND_WEBHOOK_SECRET",
         "CASHFREE_APP_ID",
         "CASHFREE_SECRET_KEY",
+        "GEMINI_API_KEY",
     ):
         monkeypatch.setenv(var, "")
     monkeypatch.setenv("EMAIL_WEBHOOKS_ENABLED", "false")

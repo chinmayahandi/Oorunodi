@@ -3,6 +3,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
 
 from app.api.v1.bookings import get_booking_service
+from app.api.v1.reviews import get_review_service
 from app.core.permissions import AuthenticatedUser, require_roles
 from app.core.rate_limit import auth_rate_limiter
 from app.repositories.business_repository import BusinessRepository
@@ -18,6 +19,7 @@ from app.schemas.business import (
     BusinessDraftUpdateRequest,
     BusinessOnboardingStatusResponse,
     BusinessOwnerDetail,
+    BusinessPublicProfileUpdateRequest,
     BusinessSubmitRequest,
     BusinessSummary,
     CategoryFormConfigSchema,
@@ -25,9 +27,15 @@ from app.schemas.business import (
 )
 from app.schemas.dashboard import BusinessDashboardOverviewResponse
 from app.schemas.response import APIResponse
+from app.schemas.review import (
+    BusinessReviewResponseRequest,
+    PaginatedReviewsResponse,
+    ReviewOut,
+)
 from app.services.booking_service import BookingService
 from app.services.business_service import BusinessService
 from app.services.dashboard_service import DashboardService
+from app.services.review_service import ReviewService
 from app.utils.response import success_response
 
 router = APIRouter(prefix="/businesses", tags=["Businesses"])
@@ -382,6 +390,51 @@ async def export_owner_earnings_csv(
 
 
 @router.get(
+    "/reviews",
+    response_model=APIResponse[PaginatedReviewsResponse],
+    summary="List Customer Reviews for Owned Businesses",
+)
+async def list_owner_reviews(
+    request: Request,
+    service_id: str | None = Query(default=None),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    page: int = Query(default=1, ge=1, le=100),
+    page_size: int = Query(default=15, ge=1, le=50),
+    current_user: AuthenticatedUser = Depends(require_roles("business_owner")),
+    review_service: ReviewService = Depends(get_review_service),
+) -> APIResponse[PaginatedReviewsResponse]:
+    data = review_service.list_owner_reviews(
+        owner_user_id=current_user.user_id,
+        service_id=service_id,
+        rating=rating,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(request=request, data=data, message="Business reviews retrieved.")
+
+
+@router.post(
+    "/reviews/{review_id}/response",
+    response_model=APIResponse[ReviewOut],
+    summary="Respond to a Customer Review for an Owned Business",
+)
+async def respond_to_owner_review(
+    request: Request,
+    review_id: str,
+    payload: BusinessReviewResponseRequest,
+    _: None = Depends(auth_rate_limiter.check),
+    current_user: AuthenticatedUser = Depends(require_roles("business_owner")),
+    review_service: ReviewService = Depends(get_review_service),
+) -> APIResponse[ReviewOut]:
+    updated = review_service.respond_to_owner_review(
+        owner_user_id=current_user.user_id,
+        review_id=review_id,
+        payload=payload,
+    )
+    return success_response(request=request, data=updated, message="Business response saved.")
+
+
+@router.get(
     "/{business_id}",
     response_model=APIResponse[BusinessOwnerDetail],
     summary="Get Owned Business Application Detail",
@@ -423,6 +476,32 @@ async def update_business_draft(
         request=request,
         data=detail,
         message="Business application updated.",
+    )
+
+
+@router.patch(
+    "/{business_id}/profile",
+    response_model=APIResponse[BusinessOwnerDetail],
+    summary="Update Verified Business Contact Phone, Hours, Description & Address",
+)
+async def update_business_public_profile(
+    request: Request,
+    business_id: str,
+    payload: BusinessPublicProfileUpdateRequest,
+    _: None = Depends(auth_rate_limiter.check),
+    current_user: AuthenticatedUser = Depends(require_roles("business_owner")),
+    service: BusinessService = Depends(get_business_service),
+) -> APIResponse[BusinessOwnerDetail]:
+    detail = service.update_public_profile(
+        owner=current_user,
+        business_id=business_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message="Business public profile updated and synchronized.",
     )
 
 

@@ -1,13 +1,18 @@
 """Public read-only tourism endpoints and rate-limited contact submission."""
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query, Request, Response
 
+from app.api.v1.trip_planner import get_optional_user_id
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.repositories.public_repository import PublicRepository
 from app.schemas.public import (
     ContactInquiryRequest,
     ContactInquiryResponse,
     PaginatedData,
+    PublicAttractionDetail,
+    PublicAttractionSummary,
     PublicBusinessDetail,
     PublicBusinessSummary,
     PublicCategoryDetail,
@@ -26,6 +31,7 @@ from app.schemas.public import (
     PublicServiceSummary,
     PublicStateItem,
     PublicTalukItem,
+    SmartRecommendationsResponse,
 )
 from app.schemas.response import APIResponse
 from app.utils.response import success_response
@@ -174,14 +180,72 @@ def get_public_destination_detail(
     slug: str,
     request: Request,
     response: Response,
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    travelers: int | None = Query(default=None, ge=1, le=50),
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
 ) -> APIResponse[PublicDestinationDetail]:
-    _set_public_cache(response, 3600)
+    _set_public_cache(response, 300 if start_date else 3600)
     return success_response(
         request=request,
-        data=repo.get_destination_by_slug(slug),
+        data=repo.get_destination_by_slug(
+            slug,
+            start_date=start_date,
+            end_date=end_date,
+            travelers=travelers,
+        ),
         message="Destination details retrieved.",
+    )
+
+
+@router.get("/attractions", response_model=APIResponse[PaginatedData[PublicAttractionSummary]])
+def get_public_attractions(
+    request: Request,
+    response: Response,
+    _: None = Depends(public_rate_limiter.check),
+    repo: PublicRepository = Depends(get_public_repository),
+    q: str | None = Query(default=None, max_length=100),
+    district: str | None = Query(default=None, max_length=80),
+    destination_id: str | None = Query(default=None, max_length=60),
+    page: int = Query(default=1, ge=1, le=100),
+    page_size: int = Query(default=20, ge=1, le=50),
+) -> APIResponse[PaginatedData[PublicAttractionSummary]]:
+    _set_public_cache(response, 1800 if not q else 120)
+    return success_response(
+        request=request,
+        data=repo.list_attractions(
+            destination_id=destination_id,
+            district_slug=district,
+            q=q,
+            page=page,
+            page_size=page_size,
+        ),
+        message="Tourist attractions retrieved.",
+    )
+
+
+@router.get("/attractions/{slug}", response_model=APIResponse[PublicAttractionDetail])
+def get_public_attraction_detail(
+    slug: str,
+    request: Request,
+    response: Response,
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    travelers: int | None = Query(default=None, ge=1, le=50),
+    _: None = Depends(public_rate_limiter.check),
+    repo: PublicRepository = Depends(get_public_repository),
+) -> APIResponse[PublicAttractionDetail]:
+    _set_public_cache(response, 300 if start_date else 1800)
+    return success_response(
+        request=request,
+        data=repo.get_attraction_by_slug(
+            slug,
+            start_date=start_date,
+            end_date=end_date,
+            travelers=travelers,
+        ),
+        message="Tourist attraction details retrieved.",
     )
 
 
@@ -234,6 +298,8 @@ def get_public_services(
     q: str | None = Query(default=None, max_length=100),
     min_price_paise: int | None = Query(default=None, ge=0),
     max_price_paise: int | None = Query(default=None, ge=0),
+    min_rating: float | None = Query(default=None, ge=1.0, le=5.0),
+    available_date: date | None = Query(default=None),
     difficulty: str | None = Query(default=None, max_length=30),
     language: str | None = Query(default=None, max_length=20),
     capacity: int | None = Query(default=None, ge=1, le=500),
@@ -247,6 +313,8 @@ def get_public_services(
         q=q,
         min_price_paise=min_price_paise,
         max_price_paise=max_price_paise,
+        min_rating=min_rating,
+        available_date=available_date,
         difficulty=difficulty,
         language=language,
         capacity=capacity,
@@ -424,6 +492,11 @@ def search_public_content(
     ),
     district: str | None = Query(default=None, max_length=80),
     category: str | None = Query(default=None, max_length=60),
+    min_price_paise: int | None = Query(default=None, ge=0),
+    max_price_paise: int | None = Query(default=None, ge=0),
+    min_rating: float | None = Query(default=None, ge=1.0, le=5.0),
+    available_date: date | None = Query(default=None),
+    capacity: int | None = Query(default=None, ge=1, le=500),
     sort: str = Query(default="relevance", pattern="^(relevance|alpha_asc|alpha_desc|title)$"),
     page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=50),
@@ -435,6 +508,11 @@ def search_public_content(
         entity_type=entity_type,
         district_slug=district,
         category_slug=category,
+        min_price_paise=min_price_paise,
+        max_price_paise=max_price_paise,
+        min_rating=min_rating,
+        available_date=available_date,
+        capacity=capacity,
         sort=normalized_sort,
         page=page,
         page_size=page_size,
@@ -466,12 +544,53 @@ def get_public_map_locations(
     _: None = Depends(public_rate_limiter.check),
     repo: PublicRepository = Depends(get_public_repository),
     district: str | None = Query(default=None, max_length=80),
+    category: str | None = Query(default=None, max_length=60),
+    marker_type: str | None = Query(
+        default=None,
+        pattern="^(all|destination|business|service)$",
+    ),
 ) -> APIResponse[list[PublicMapMarker]]:
     _set_public_cache(response, 300)
     return success_response(
         request=request,
-        data=repo.get_map_locations(district_slug=district),
+        data=repo.get_map_locations(
+            district_slug=district,
+            category_slug=category,
+            marker_type=marker_type,
+        ),
         message="Map markers retrieved.",
+    )
+
+
+@router.get("/recommendations", response_model=APIResponse[SmartRecommendationsResponse])
+def get_public_recommendations(
+    request: Request,
+    response: Response,
+    _: None = Depends(public_rate_limiter.check),
+    repo: PublicRepository = Depends(get_public_repository),
+    district: str | None = Query(default=None, max_length=80),
+    category: str | None = Query(default=None, max_length=60),
+    exclude_service_slug: str | None = Query(default=None, max_length=120),
+    latitude: float | None = Query(default=None, ge=-90.0, le=90.0),
+    longitude: float | None = Query(default=None, ge=-180.0, le=180.0),
+    user_id: str | None = Depends(get_optional_user_id),
+) -> APIResponse[SmartRecommendationsResponse]:
+    if not user_id and latitude is None and longitude is None:
+        _set_public_cache(response, 180)
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
+    data = repo.get_smart_recommendations(
+        user_id=user_id,
+        district_slug=district,
+        category_slug=category,
+        exclude_service_slug=exclude_service_slug,
+        latitude=latitude,
+        longitude=longitude,
+    )
+    return success_response(
+        request=request,
+        data=data,
+        message="Smart recommendations retrieved.",
     )
 
 

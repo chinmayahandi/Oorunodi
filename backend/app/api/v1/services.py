@@ -11,6 +11,7 @@ from app.schemas.service import (
     ServiceAvailabilityUpdateRequest,
     ServiceCreateRequest,
     ServiceDetailOut,
+    ServiceImageManageRequest,
     ServicePricingUpdateRequest,
     ServiceStatusActionRequest,
     ServiceUpdateRequest,
@@ -198,6 +199,32 @@ async def update_my_service_availability(
         request=request,
         data=detail,
         message="Service availability updated.",
+    )
+
+
+@router.patch(
+    "/{service_id}/images",
+    response_model=APIResponse[ServiceDetailOut],
+    summary="Reorder, Set Cover, or Deactivate Service Photos",
+)
+async def manage_my_service_images(
+    request: Request,
+    service_id: str,
+    payload: ServiceImageManageRequest,
+    _: None = Depends(auth_rate_limiter.check),
+    current_owner: AuthenticatedUser = Depends(require_roles("business_owner")),
+    service_mgr: ServiceManagementService = Depends(get_service_management_service),
+) -> APIResponse[ServiceDetailOut]:
+    detail = service_mgr.manage_images(
+        owner=current_owner,
+        service_id=service_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(
+        request=request,
+        data=detail,
+        message="Service photographs updated.",
     )
 
 

@@ -8,66 +8,103 @@ export interface OoruNodiBrandProps {
   size?: "sm" | "md" | "lg";
   showKannada?: boolean;
   showTagline?: boolean;
+  subtitle?: string;
   href?: string;
+  centered?: boolean;
   inverted?: boolean;
   className?: string;
 }
 
 const SIZE_MAP = {
-  sm: { imgWidth: 30, imgHeight: 35, titleClass: "text-base", subClass: "text-[11px]" },
-  md: { imgWidth: 36, imgHeight: 42, titleClass: "text-base sm:text-lg", subClass: "text-[11px] sm:text-xs" },
-  lg: { imgWidth: 52, imgHeight: 61, titleClass: "text-xl sm:text-2xl", subClass: "text-xs sm:text-sm" },
+  sm: {
+    imgWidth: 26,
+    imgHeight: 31,
+    titleClass: "text-[22px] leading-none",
+    subClass: "text-[8px] tracking-[0.13em]",
+    swooshClass: "w-14 h-1.5",
+  },
+  md: {
+    imgWidth: 32,
+    imgHeight: 38,
+    titleClass: "text-[24px] sm:text-[28px] leading-none",
+    subClass: "text-[8px] sm:text-[9px] tracking-[0.14em]",
+    swooshClass: "w-16 sm:w-20 h-2",
+  },
+  lg: {
+    imgWidth: 42,
+    imgHeight: 49,
+    titleClass: "text-[32px] sm:text-[36px] leading-none",
+    subClass: "text-[9px] sm:text-[10px] tracking-[0.15em]",
+    swooshClass: "w-20 sm:w-24 h-2",
+  },
 } as const;
 
 export function OoruNodiBrand({
   size = "md",
-  showTagline = false,
+  showTagline = true,
+  subtitle = "KARNATAKA LOCAL TOURISM MARKETPLACE",
   href = "/",
+  centered = false,
   inverted = false,
   className,
 }: OoruNodiBrandProps) {
   const dims = SIZE_MAP[size];
 
   const content = (
-    <span className={cn("inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap", className)}>
-      <span
-        className={cn(
-          "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-xs ring-1",
-          inverted ? "ring-white/25" : "ring-border"
-        )}
-      >
+    <span
+      className={cn(
+        "inline-flex shrink-0 flex-col whitespace-nowrap",
+        centered ? "items-center text-center" : "items-start",
+        className
+      )}
+    >
+      <span className="inline-flex shrink-0 items-center gap-2">
         <Image
           src={size === "lg" ? BRANDING.logo.highResSrc : BRANDING.logo.primarySrc}
           alt={BRANDING.logo.alt}
           width={dims.imgWidth}
           height={dims.imgHeight}
-          className="shrink-0 object-contain"
+          className="shrink-0 object-contain mix-blend-multiply"
           style={{ width: dims.imgWidth, height: dims.imgHeight }}
           loading="eager"
         />
-      </span>
-      <span className="flex shrink-0 flex-col leading-tight whitespace-nowrap">
-        <span
-          className={cn(
-            "font-bold tracking-tight whitespace-nowrap",
-            dims.titleClass,
-            inverted ? "text-white" : "text-ink"
-          )}
-        >
-          {BRANDING.name}
-        </span>
-        {showTagline && (
+        <span className="relative inline-flex shrink-0 flex-col items-end">
           <span
             className={cn(
-              "font-medium whitespace-nowrap",
-              dims.subClass,
-              inverted ? "text-white/80" : "text-secondary-ink"
+              "font-brand-serif font-bold tracking-tight whitespace-nowrap",
+              dims.titleClass,
+              inverted ? "text-white" : "text-[#0F4C2E]"
             )}
           >
-            {BRANDING.tagline}
+            {BRANDING.name}
           </span>
-        )}
+          <svg
+            viewBox="0 0 92 10"
+            fill="none"
+            aria-hidden="true"
+            className={cn("-mt-0.5 block shrink-0", dims.swooshClass)}
+          >
+            <path
+              d="M2 6.5C26 9.5 62 7.5 90 2"
+              stroke="#F2B418"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
       </span>
+
+      {showTagline && (
+        <span
+          className={cn(
+            "mt-1 font-semibold uppercase whitespace-nowrap",
+            dims.subClass,
+            inverted ? "text-white/90" : "text-[#2E3E36]"
+          )}
+        >
+          {subtitle}
+        </span>
+      )}
     </span>
   );
 

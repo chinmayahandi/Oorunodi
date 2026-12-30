@@ -1,13 +1,18 @@
 """MFA-protected administrator identity and access-check endpoints."""
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
+from pydantic import BaseModel, Field
 
 from app.api.v1.bookings import get_booking_service
+from app.api.v1.reviews import get_review_service
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.permissions import AuthenticatedUser, require_admin_with_mfa
 from app.core.rate_limit import admin_rate_limiter
 from app.integrations.resend_client import ResendClient
+from app.integrations.supabase import get_service_supabase_client
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.public_repository import invalidate_public_cache
 from app.schemas.admin import AdminAccessSummary
@@ -30,6 +35,9 @@ from app.schemas.business import (
     AdminDocumentDecisionRequest,
 )
 from app.schemas.dashboard import (
+    AdminAttractionCreateRequest,
+    AdminAttractionItem,
+    AdminAttractionUpdateRequest,
     AdminCategoryItem,
     AdminCategoryUpdateRequest,
     AdminDestinationCreateRequest,
@@ -40,12 +48,19 @@ from app.schemas.dashboard import (
     AdminReportType,
     AdminTouristListItem,
     AdminTouristStatusUpdateRequest,
+    PaginatedAdminAttractionResponse,
     PaginatedAdminAuditLogResponse,
     PaginatedAdminDestinationResponse,
     PaginatedAdminTouristResponse,
 )
 from app.schemas.email import AdminTestEmailRequest, EmailSendResult, ResendDomainSummary
 from app.schemas.response import APIResponse
+from app.schemas.review import (
+    AdminReviewModerateRequest,
+    PaginatedReviewsResponse,
+    ReviewModerationHistoryOut,
+    ReviewOut,
+)
 from app.schemas.service import (
     AdminServiceModerationRequest,
     PaginatedServiceListResponse,
@@ -57,6 +72,7 @@ from app.services.business_service import BusinessService
 from app.services.dashboard_service import DashboardService
 from app.services.email_service import EmailService
 from app.services.email_templates import render_notification_email, render_welcome_email
+from app.services.review_service import ReviewService
 from app.services.service_management_service import ServiceManagementService
 from app.utils.response import success_response
 
@@ -618,6 +634,77 @@ async def update_admin_catalog_destination(
 
 
 @router.get(
+    "/catalog/attractions",
+    response_model=APIResponse[PaginatedAdminAttractionResponse],
+    summary="List Karnataka Tourist Attractions for Admin Catalog Management",
+)
+async def list_admin_catalog_attractions(
+    request: Request,
+    q: str | None = Query(default=None),
+    destination_id: str | None = Query(default=None),
+    district_id: str | None = Query(default=None),
+    publication_status: str | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[PaginatedAdminAttractionResponse]:
+    data = dashboard_service.admin_list_attractions(
+        q=q,
+        destination_id=destination_id,
+        district_id=district_id,
+        publication_status=publication_status,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(request=request, data=data, message="Attractions catalog loaded.")
+
+
+@router.post(
+    "/catalog/attractions",
+    response_model=APIResponse[AdminAttractionItem],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Karnataka Tourist Attraction in Catalog",
+)
+async def create_admin_catalog_attraction(
+    request: Request,
+    payload: AdminAttractionCreateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminAttractionItem]:
+    data = dashboard_service.admin_create_attraction(
+        admin=current_admin,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(request=request, data=data, message="Attraction created.")
+
+
+@router.patch(
+    "/catalog/attractions/{attraction_id}",
+    response_model=APIResponse[AdminAttractionItem],
+    summary="Update, Publish, Archive, or Feature a Karnataka Tourist Attraction",
+)
+async def update_admin_catalog_attraction(
+    request: Request,
+    attraction_id: str,
+    payload: AdminAttractionUpdateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> APIResponse[AdminAttractionItem]:
+    data = dashboard_service.admin_update_attraction(
+        admin=current_admin,
+        attraction_id=attraction_id,
+        payload=payload,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return success_response(request=request, data=data, message="Attraction updated.")
+
+
+@router.get(
     "/catalog/categories",
     response_model=APIResponse[list[AdminCategoryItem]],
     summary="List All Tourism Categories for Admin Catalog Management",
@@ -999,4 +1086,223 @@ async def export_admin_finance_pdf(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="oorunodi-finance-report.pdf"'},
+    )
+
+
+class AdminCoordinateVerificationRequest(BaseModel):
+    """Coordinate update & verification payload for destinations or business locations."""
+
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    location_verified: bool = True
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: Review Moderation, AI Monitoring & Map Coordinate Verification
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/reviews",
+    response_model=APIResponse[PaginatedReviewsResponse],
+    summary="List All Platform Reviews for Moderation",
+)
+async def list_admin_reviews(
+    request: Request,
+    moderation_status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    review_service: ReviewService = Depends(get_review_service),
+) -> APIResponse[PaginatedReviewsResponse]:
+    result = review_service.list_admin_reviews(
+        moderation_status=moderation_status,
+        page=page,
+        page_size=page_size,
+    )
+    return success_response(
+        request=request,
+        data=result,
+        message="Reviews retrieved successfully.",
+    )
+
+
+@router.post(
+    "/reviews/{review_id}/moderate",
+    response_model=APIResponse[ReviewOut],
+    summary="Moderate or Restore a Verified Review",
+)
+async def moderate_admin_review(
+    request: Request,
+    review_id: str,
+    payload: AdminReviewModerateRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    review_service: ReviewService = Depends(get_review_service),
+    audit_repo: AuditRepository = Depends(get_audit_repository),
+) -> APIResponse[ReviewOut]:
+    updated = review_service.moderate_review(
+        admin_user_id=current_admin.user_id,
+        review_id=review_id,
+        payload=payload,
+    )
+    audit_repo.record_event(
+        actor_user_id=current_admin.user_id,
+        actor_role=",".join(current_admin.roles),
+        event_type="admin_review_moderated",
+        resource_type="reviews",
+        resource_id=review_id,
+        request_id=getattr(request.state, "request_id", None),
+        metadata={"moderation_status": payload.moderation_status},
+    )
+    return success_response(
+        request=request,
+        data=updated,
+        message="Review moderation decision applied.",
+    )
+
+
+@router.get(
+    "/reviews/moderation-history",
+    response_model=APIResponse[list[ReviewModerationHistoryOut]],
+    summary="List Review Moderation History",
+)
+async def list_admin_review_moderation_history(
+    request: Request,
+    review_id: str | None = Query(default=None),
+    _: None = Depends(admin_rate_limiter.check),
+    _current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    review_service: ReviewService = Depends(get_review_service),
+) -> APIResponse[list[ReviewModerationHistoryOut]]:
+    history = review_service.list_moderation_history(review_id=review_id)
+    return success_response(
+        request=request,
+        data=history,
+        message="Review moderation history retrieved successfully.",
+    )
+
+
+@router.patch(
+    "/catalog/destinations/{destination_id}/coordinates",
+    response_model=APIResponse[dict[str, object]],
+    summary="Update and Verify Destination Coordinates for Map Rendering",
+)
+async def verify_destination_coordinates(
+    request: Request,
+    destination_id: str,
+    payload: AdminCoordinateVerificationRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    audit_repo: AuditRepository = Depends(get_audit_repository),
+) -> APIResponse[dict[str, object]]:
+    client = get_service_supabase_client()
+    patch: dict[str, object] = {"location_verified": payload.location_verified}
+    if payload.latitude is not None:
+        patch["latitude"] = payload.latitude
+    if payload.longitude is not None:
+        patch["longitude"] = payload.longitude
+    if payload.location_verified:
+        patch["location_verified_by"] = current_admin.user_id
+        patch["location_verified_at"] = datetime.now(timezone.utc).isoformat()
+    else:
+        patch["location_verified_by"] = None
+        patch["location_verified_at"] = None
+
+    rows = (
+        client.table("destinations")
+        .update(patch)
+        .eq("id", destination_id)
+        .is_("deleted_at", "null")
+        .execute()
+        .data
+        or []
+    )
+    if not rows:
+        raise AppException(
+            message="Destination not found.",
+            code="DESTINATION_NOT_FOUND",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    invalidate_public_cache()
+    audit_repo.record_event(
+        actor_user_id=current_admin.user_id,
+        actor_role=",".join(current_admin.roles),
+        event_type="admin_destination_location_verified",
+        resource_type="destinations",
+        resource_id=destination_id,
+        request_id=getattr(request.state, "request_id", None),
+        metadata={"location_verified": payload.location_verified},
+    )
+    return success_response(
+        request=request,
+        data=dict(rows[0]),
+        message="Destination map coordinates updated.",
+    )
+
+
+@router.patch(
+    "/businesses/{business_id}/location-verification",
+    response_model=APIResponse[dict[str, object]],
+    summary="Update and Verify Business Primary Address Coordinates",
+)
+async def verify_business_coordinates(
+    request: Request,
+    business_id: str,
+    payload: AdminCoordinateVerificationRequest,
+    _: None = Depends(admin_rate_limiter.check),
+    current_admin: AuthenticatedUser = Depends(require_admin_with_mfa),
+    audit_repo: AuditRepository = Depends(get_audit_repository),
+) -> APIResponse[dict[str, object]]:
+    client = get_service_supabase_client()
+    addr_rows = (
+        client.table("business_addresses")
+        .select("id")
+        .eq("business_id", business_id)
+        .order("is_primary", desc=True)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    if not addr_rows:
+        raise AppException(
+            message="Primary business address not found for coordinate verification.",
+            code="BUSINESS_ADDRESS_NOT_FOUND",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    patch: dict[str, object] = {"location_verified": payload.location_verified}
+    if payload.latitude is not None:
+        patch["latitude"] = payload.latitude
+    if payload.longitude is not None:
+        patch["longitude"] = payload.longitude
+    if payload.location_verified:
+        patch["location_verified_by"] = current_admin.user_id
+        patch["location_verified_at"] = datetime.now(timezone.utc).isoformat()
+    else:
+        patch["location_verified_by"] = None
+        patch["location_verified_at"] = None
+
+    updated = (
+        client.table("business_addresses")
+        .update(patch)
+        .eq("id", str(addr_rows[0]["id"]))
+        .execute()
+        .data
+        or []
+    )
+    invalidate_public_cache()
+    audit_repo.record_event(
+        actor_user_id=current_admin.user_id,
+        actor_role=",".join(current_admin.roles),
+        event_type="admin_business_location_verified",
+        resource_type="business_addresses",
+        resource_id=str(addr_rows[0]["id"]),
+        request_id=getattr(request.state, "request_id", None),
+        metadata={"business_id": business_id, "location_verified": payload.location_verified},
+    )
+    return success_response(
+        request=request,
+        data=dict(updated[0]) if updated else {"business_id": business_id, **patch},
+        message="Business map coordinates updated.",
     )

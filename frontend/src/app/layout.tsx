@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 
+import { GlobalErrorBoundary } from "@/components/common/GlobalErrorBoundary";
+import { OfflineBanner } from "@/components/common/OfflineBanner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { env } from "@/config/env";
@@ -9,12 +10,6 @@ import { AuthProvider } from "@/hooks/use-auth";
 import { ToastProvider } from "@/hooks/use-toast";
 
 import "./globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.appUrl),
@@ -53,13 +48,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable}>
-      <body className="min-h-screen bg-cream text-ink antialiased">
+    <html lang="en">
+      <body className="min-h-screen bg-[#FAF7F0] text-[#172B24] antialiased">
         <AuthProvider>
           <ToastProvider>
             <TooltipProvider delayDuration={200}>
-              {children}
-              <Toaster />
+              <GlobalErrorBoundary>
+                <OfflineBanner />
+                {children}
+                <Toaster />
+              </GlobalErrorBoundary>
             </TooltipProvider>
           </ToastProvider>
         </AuthProvider>

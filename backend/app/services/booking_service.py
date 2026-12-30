@@ -244,7 +244,10 @@ class BookingService:
             service_id=str(row["service_id"]),
             service_title=row.get("service_title"),
             service_slug=row.get("service_slug"),
+            service_image_url=row.get("service_image_url"),
+            destination_label=row.get("destination_label"),
             category_slug=row.get("category_slug"),
+            confirmation_email_sent=bool(row.get("confirmation_email_sent", False)),
             status=str(row["status"]),
             currency=str(row.get("currency") or "INR"),
             quantity=int(row.get("quantity") or 1),
@@ -314,8 +317,48 @@ class BookingService:
             cap = min(cap, max(0, int(cat_details["max_group_size"])))
         return cap
 
+    def _resolve_date_pricing(
+        self,
+        chosen_pricing: dict[str, Any] | None,
+        seasonal_pricing: list[dict[str, Any]],
+        target_date: date,
+    ) -> tuple[int | None, int | None, int, str | None]:
+        if not chosen_pricing:
+            return None, None, 0, None
+        base_amount = int(chosen_pricing["base_amount_paise"])
+        disc_raw = chosen_pricing.get("discounted_amount_paise")
+        effective_unit = (
+            int(disc_raw) if disc_raw is not None and int(disc_raw) < base_amount else base_amount
+        )
+        season_name: str | None = None
+        for sp in sorted(seasonal_pricing, key=lambda r: int(r.get("priority") or 1)):
+            if not sp.get("is_active", True):
+                continue
+            s_start = _parse_date(sp.get("start_date"))
+            s_end = _parse_date(sp.get("end_date"))
+            if s_start and s_end and s_start <= target_date <= s_end:
+                sp_base = int(sp["price_paise"])
+                sp_disc = sp.get("discounted_amount_paise")
+                base_amount = sp_base
+                effective_unit = (
+                    int(sp_disc) if sp_disc is not None and int(sp_disc) < sp_base else sp_base
+                )
+                season_name = str(sp.get("season_name") or "") or None
+                break
+        discount_pct = (
+            int(((base_amount - effective_unit) * 100) // base_amount)
+            if base_amount > 0 and effective_unit < base_amount
+            else 0
+        )
+        return base_amount, effective_unit, discount_pct, season_name
+
     def get_service_availability_calendar(
-        self, service_id: str, *, days: int = 14
+        self,
+        service_id: str,
+        *,
+        days: int = 14,
+        start_date: date | None = None,
+        pricing_id: str | None = None,
     ) -> ServiceAvailabilityCalendarResponse:
         self.expire_overdue_bookings()
         ctx = self.repo.get_bookable_service_context(service_id)
@@ -334,8 +377,23 @@ class BookingService:
             int(d) for d in (schedule.get("available_weekdays") or [1, 2, 3, 4, 5, 6, 7])
         }
         raw_slots = list(schedule.get("time_slots") or [])
+        pricing_rows = ctx.get("pricing") or []
+        chosen_pricing = (
+            next((p for p in pricing_rows if str(p["id"]) == pricing_id), None)
+            if pricing_id
+            else (pricing_rows[0] if pricing_rows else None)
+        )
+        seasonal_rows = ctx.get("seasonal_pricing") or []
+
         today_ist = datetime.now(IST).date()
-        date_list = [today_ist + timedelta(days=i) for i in range(days)]
+        booking_window_days = 180
+        window_end = today_ist + timedelta(days=booking_window_days)
+        effective_start = start_date if (start_date and start_date >= today_ist) else today_ist
+        date_list = [
+            effective_start + timedelta(days=i)
+            for i in range(days)
+            if (effective_start + timedelta(days=i)) <= window_end
+        ]
 
         date_rows = self.repo.get_date_availability_rows(service_id, date_list)
         slot_counts = (
@@ -350,9 +408,16 @@ class BookingService:
             row = date_rows.get(d_iso)
             is_blocked = bool(row.get("is_blocked")) if row else False
             weekday_ok = d.isoweekday() in allowed_weekdays
-            total_cap = min(int(row["total_capacity"]), default_cap) if row and default_cap > 0 else (int(row["total_capacity"]) if row else default_cap)
+            total_cap = (
+                min(int(row["total_capacity"]), default_cap)
+                if row and default_cap > 0
+                else (int(row["total_capacity"]) if row else default_cap)
+            )
             reserved = int(row["reserved_capacity"]) if row else 0
             rem = 0 if (temp_unavail or is_blocked or not weekday_ok) else max(0, total_cap - reserved)
+            base_p, eff_p, disc_pct, season_name = self._resolve_date_pricing(
+                chosen_pricing, seasonal_rows, d
+            )
 
             slots_out: list[ServiceSlotAvailabilityOut] = []
             for sl in raw_slots:
@@ -380,6 +445,10 @@ class BookingService:
                     total_capacity=total_cap,
                     reserved_capacity=reserved,
                     remaining_capacity=rem,
+                    unit_price_paise=eff_p,
+                    base_price_paise=base_p,
+                    discount_percent=disc_pct,
+                    season_name=season_name,
                     slots=slots_out,
                 )
             )
@@ -390,6 +459,10 @@ class BookingService:
             is_temporarily_unavailable=temp_unavail,
             unavailability_reason=schedule.get("unavailability_reason"),
             max_bookable_quantity=max(0, default_cap),
+            start_date=date_list[0] if date_list else effective_start,
+            end_date=date_list[-1] if date_list else effective_start,
+            booking_window_days=booking_window_days,
+            currency="INR",
             days=out_days,
         )
 
@@ -460,38 +533,47 @@ class BookingService:
         else:
             chosen_pricing = pricing_rows[0]
 
-        base_amount = int(chosen_pricing["base_amount_paise"])
-        discounted_amount = chosen_pricing.get("discounted_amount_paise")
-        effective_unit = (
-            int(discounted_amount)
-            if discounted_amount is not None and int(discounted_amount) < base_amount
-            else base_amount
-        )
-
-        # Check seasonal pricing override priority on start_date
-        for sp in sorted(ctx["seasonal_pricing"], key=lambda r: int(r.get("priority") or 1)):
-            s_start = _parse_date(sp.get("start_date"))
-            s_end = _parse_date(sp.get("end_date"))
-            if s_start and s_end and s_start <= start_date <= s_end:
-                sp_base = int(sp["price_paise"])
-                sp_disc = sp.get("discounted_amount_paise")
-                base_amount = sp_base
-                effective_unit = (
-                    int(sp_disc) if sp_disc is not None and int(sp_disc) < sp_base else sp_base
-                )
-                break
-
         unit_type = str(chosen_pricing["unit_type"])
         service_dates = _enumerate_service_dates(category_slug, start_date, end_date)
         multiplier = len(service_dates) if category_slug == "accommodation" else 1
-        chargeable_units = (
-            1
-            if unit_type in ("per_group", "per_trip")
-            else units_qty * multiplier
-        )
+        seasonal_rows = ctx.get("seasonal_pricing") or []
+        nightly_breakdown: list[dict[str, Any]] = []
 
-        gross_paise = base_amount * (units_qty * multiplier if unit_type not in ("per_group", "per_trip") else 1)
-        subtotal_paise = effective_unit * chargeable_units
+        if category_slug == "accommodation":
+            gross_paise = 0
+            subtotal_paise = 0
+            for d in service_dates:
+                d_base, d_eff, _, d_season = self._resolve_date_pricing(
+                    chosen_pricing, seasonal_rows, d
+                )
+                assert d_base is not None and d_eff is not None
+                gross_paise += d_base * units_qty
+                subtotal_paise += d_eff * units_qty
+                nightly_breakdown.append(
+                    {
+                        "date": d.isoformat(),
+                        "unit_price_paise": d_eff,
+                        "rooms_count": units_qty,
+                        "line_total_paise": d_eff * units_qty,
+                        "season_name": d_season,
+                    }
+                )
+            effective_unit = (
+                subtotal_paise // (units_qty * multiplier)
+                if units_qty > 0 and multiplier > 0
+                else int(chosen_pricing["base_amount_paise"])
+            )
+        else:
+            d_base, d_eff, _, _ = self._resolve_date_pricing(
+                chosen_pricing, seasonal_rows, start_date
+            )
+            assert d_base is not None and d_eff is not None
+            base_amount = d_base
+            effective_unit = d_eff
+            chargeable_units = 1 if unit_type in ("per_group", "per_trip") else units_qty
+            gross_paise = base_amount * chargeable_units
+            subtotal_paise = effective_unit * chargeable_units
+
         discount_paise = max(0, gross_paise - subtotal_paise)
         tax_rate_bps = int(chosen_pricing.get("tax_rate_bps") or 0)
         tax_paise = (subtotal_paise * tax_rate_bps + 5000) // 10000
@@ -625,6 +707,7 @@ class BookingService:
             platform_commission_paise=commission_paise,
             business_earnings_paise=business_earnings_paise,
             commission_source=comm_source,  # type: ignore[arg-type]
+            nightly_breakdown=nightly_breakdown,
             cancellation_policy=_default_cancellation_policy(),
             is_test_mode=True,
         )

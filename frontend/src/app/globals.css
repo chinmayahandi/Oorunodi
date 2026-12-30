@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  /* Modern OoruNodi Tourism Marketplace Palette */
-  --ooru-forest: #126b45;
+  /* Approved OoruNodi Cream & Heritage Green Palette */
+  --ooru-forest: #0e5b37;
   --ooru-deep-green: #064e3b;
-  --ooru-gold: #f5b700;
+  --ooru-gold: #f2b418;
   --ooru-sunset: #f97316;
   --ooru-coastal: #0284c7;
   --ooru-cultural: #c62828;
-  --ooru-cream: #f8faf9;
+  --ooru-cream: #faf7f0;
   --ooru-surface: #ffffff;
   --ooru-ink: #172b24;
-  --ooru-secondary-ink: #64748b;
+  --ooru-secondary-ink: #5f6f66;
 
   /* Semantic Design Tokens */
   --background: var(--ooru-cream);
@@ -41,8 +41,8 @@
   --warning: var(--ooru-sunset);
   --success: var(--ooru-forest);
 
-  --border: #e2e8f0;
-  --input: #cbd5e1;
+  --border: #e7e2d8;
+  --input: #d5cfc3;
   --ring: var(--ooru-forest);
 
   --radius-sm: 0.5rem;
@@ -86,9 +86,10 @@
   --color-ink: var(--ooru-ink);
   --color-secondary-ink: var(--ooru-secondary-ink);
 
-  --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-kannada: var(--font-kannada), "Noto Sans Kannada", sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Lora", Georgia, "Times New Roman", serif;
+  --font-serif-brand: "Lora", Georgia, "Times New Roman", serif;
+  --font-kannada: "Noto Sans Kannada", sans-serif;
 }
 
 html {
@@ -127,10 +128,181 @@ body {
   }
 }
 
+.font-brand-serif {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
 .ooru-card-shadow {
   box-shadow: var(--shadow-subtle);
 }
 
 .ooru-card-elevated {
   box-shadow: var(--shadow-card);
+}
+
+@keyframes oonFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes oonFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes oonPopSubtle {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes oonCirclePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes oonCheckDraw {
+  0% {
+    stroke-dashoffset: 64;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes oonRingExpand {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.78);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes oonConfettiFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) rotate(0deg) scale(0.8);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--oon-tx, 0px), var(--oon-ty, 96px), 0) rotate(var(--oon-rot, 240deg)) scale(1);
+  }
+}
+
+@keyframes oonStepEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes oonDotPulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.oon-fade-in {
+  animation: oonFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oon-fade-up {
+  animation: oonFadeUp 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oon-fade-up-delay-1 {
+  animation: oonFadeUp 380ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.oon-fade-up-delay-2 {
+  animation: oonFadeUp 380ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+}
+
+.oon-fade-up-delay-3 {
+  animation: oonFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
+}
+
+.oon-pop-subtle {
+  animation: oonPopSubtle 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oon-circle-pop {
+  animation: oonCirclePop 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oon-check-draw {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+  animation: oonCheckDraw 480ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+}
+
+.oon-ring-expand {
+  animation: oonRingExpand 950ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.oon-ring-expand-gold {
+  animation: oonRingExpand 1100ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.oon-confetti-piece {
+  animation: oonConfettiFall 1650ms cubic-bezier(0.18, 0.85, 0.32, 1) 140ms both;
+}
+
+.oon-step-enter {
+  animation: oonStepEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.oon-dot-1 {
+  animation: oonDotPulse 1.1s infinite ease-in-out 0ms;
+}
+
+.oon-dot-2 {
+  animation: oonDotPulse 1.1s infinite ease-in-out 180ms;
+}
+
+.oon-dot-3 {
+  animation: oonDotPulse 1.1s infinite ease-in-out 360ms;
 }

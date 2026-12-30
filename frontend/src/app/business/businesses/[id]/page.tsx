@@ -18,6 +18,7 @@ import {
   BusinessGuardShell,
   type BusinessSessionContextValue,
 } from "@/components/business/BusinessGuardShell";
+import { BusinessPublicProfileEditor } from "@/components/business/BusinessPublicProfileEditor";
 import {
   BusinessStatusBadge,
   formatOwnershipType,
@@ -193,6 +194,11 @@ function BusinessDetailContent({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: Profile, Categories, Media, Documents */}
         <div className="space-y-5 lg:col-span-8">
+          <BusinessPublicProfileEditor
+            accessToken={accessToken}
+            business={detail}
+            onSaved={setDetail}
+          />
           <DashboardPanel title="Business & Location Summary">
             <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
               <div className="space-y-1">

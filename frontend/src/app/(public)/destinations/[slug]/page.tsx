@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, Info, Landmark, MapPin, ShieldCheck, Ticket } from "lucide-react";
+import { Clock, Compass, Info, Landmark, MapPin, ShieldCheck, Ticket } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
-import { EmptyState } from "@/components/common/EmptyState";
+import { RelatedServicesDiscovery } from "@/components/public/RelatedServicesDiscovery";
 import {
   PublicBusinessCard,
   PublicCategoryCard,
@@ -15,13 +15,14 @@ import { SaveToggleButton } from "@/components/public/SaveToggleButton";
 import { TourismMapWrapper } from "@/components/public/TourismMapWrapper";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
 import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { getPublicCategories, getPublicDestinationDetail } from "@/services/public.service";
 import type { PublicMapMarker } from "@/types/public";
 
-export const revalidate = 3600;
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -56,11 +57,11 @@ export default async function DestinationDetailPage({
     notFound();
   }
 
-  const mapMarkers: PublicMapMarker[] =
-    destination.latitude !== null && destination.longitude !== null
+  const mapMarkers: PublicMapMarker[] = [
+    ...(destination.latitude !== null && destination.longitude !== null
       ? [
           {
-            marker_type: "destination",
+            marker_type: "destination" as const,
             id: destination.id,
             slug: destination.slug,
             title: destination.name,
@@ -73,7 +74,40 @@ export default async function DestinationDetailPage({
             href: `/destinations/${destination.slug}`,
           },
         ]
-      : [];
+      : []),
+    ...(destination.attractions ?? [])
+      .filter((a) => a.latitude !== null && a.longitude !== null)
+      .map((a) => ({
+        marker_type: "attraction" as const,
+        id: a.id,
+        slug: a.slug,
+        title: a.name,
+        title_kn: null,
+        district_name: destination.district_name,
+        district_slug: destination.district_slug,
+        category: a.attraction_type.replace(/_/g, " "),
+        latitude: a.latitude!,
+        longitude: a.longitude!,
+        href: `/attractions/${a.slug}`,
+      })),
+    ...(destination.nearby_service_items ?? [])
+      .filter((item) => item.service.latitude != null && item.service.longitude != null)
+      .slice(0, 12)
+      .map((item) => ({
+        marker_type: "service" as const,
+        id: item.service.id,
+        slug: item.service.slug,
+        title: item.service.title,
+        title_kn: item.service.title_kn,
+        district_name: item.service.district_name,
+        district_slug: item.service.district_slug,
+        category: item.service.category_name ?? item.service.category_slug,
+        latitude: item.service.latitude!,
+        longitude: item.service.longitude!,
+        starting_price_paise: item.service.starting_price_paise,
+        href: `/services/${item.service.slug}`,
+      })),
+  ];
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -152,7 +186,21 @@ export default async function DestinationDetailPage({
                 {destination.description}
               </p>
 
-              {destination.main_attractions.length > 0 && (
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <Button variant="primary" size="sm" asChild>
+                  <Link
+                    href={`/trip-planner?${new URLSearchParams({
+                      ...(destination.district_slug ? { district: destination.district_slug } : {}),
+                      destination: destination.slug,
+                    }).toString()}`}
+                  >
+                    <Compass className="size-4" />
+                    Plan Trip to {destination.name}
+                  </Link>
+                </Button>
+              </div>
+
+              {(destination.attractions ?? []).length === 0 && destination.main_attractions.length > 0 && (
                 <div className="space-y-2 pt-2">
                   <h2 className="text-xs font-bold tracking-wide text-secondary-ink uppercase">
                     Main Attractions
@@ -309,6 +357,52 @@ export default async function DestinationDetailPage({
           </Card>
         )}
 
+        {/* Tourist Attractions in this Destination */}
+        {(destination.attractions ?? []).length > 0 && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-ink">
+                  Tourist Attractions in {destination.name}
+                </h2>
+                <p className="text-xs text-secondary-ink">
+                  Verified sights, viewpoints, temples, and monuments linked to {destination.name}.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {destination.attractions.map((attr) => (
+                <Link
+                  key={attr.id}
+                  href={`/attractions/${attr.slug}`}
+                  className="group flex flex-col justify-between rounded-2xl border border-border bg-white p-4 transition-colors hover:border-[#126B45]"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant="neutral" className="capitalize">
+                        {attr.attraction_type.replace(/_/g, " ")}
+                      </Badge>
+                      <span className="text-[11px] font-medium text-secondary-ink">
+                        ~{attr.estimated_visit_minutes} min
+                      </span>
+                    </div>
+                    <h3 className="font-display text-lg font-bold text-ink group-hover:text-[#126B45]">
+                      {attr.name}
+                    </h3>
+                    {attr.summary && (
+                      <p className="line-clamp-2 text-xs text-secondary-ink">{attr.summary}</p>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-secondary-ink">
+                    <span>{attr.visiting_hours || "Open hours not recorded"}</span>
+                    <span className="font-semibold text-[#126B45]">Explore Attraction &rarr;</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Map */}
         {mapMarkers.length > 0 && (
           <section className="space-y-4">
@@ -316,6 +410,15 @@ export default async function DestinationDetailPage({
             <TourismMapWrapper markers={mapMarkers} heightClass="h-[340px]" />
           </section>
         )}
+
+        {/* Automatic Related Services (8 Categories, Distance, Date Availability) */}
+        <RelatedServicesDiscovery
+          entityType="destination"
+          slug={destination.slug}
+          contextTitle={destination.name}
+          initialItems={destination.nearby_service_items ?? []}
+          initialByCategory={destination.nearby_services_by_category ?? {}}
+        />
 
         {/* Nearby Destinations */}
         {destination.nearby_destinations.length > 0 && (
@@ -332,23 +435,18 @@ export default async function DestinationDetailPage({
         )}
 
         {/* Nearby Verified Local Businesses */}
-        <section className="space-y-5">
-          <h2 className="font-display text-2xl font-bold text-ink">
-            Verified Local Businesses Nearby
-          </h2>
-          {destination.nearby_businesses.length > 0 ? (
+        {destination.nearby_businesses.length > 0 && (
+          <section className="space-y-5">
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Verified Local Businesses Nearby
+            </h2>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {destination.nearby_businesses.map((biz) => (
                 <PublicBusinessCard key={biz.id} business={biz} />
               ))}
             </div>
-          ) : (
-            <EmptyState
-              title="No verified local businesses published near this destination yet"
-              description="Verified local tourism partners near this destination will appear here once approved."
-            />
-          )}
-        </section>
+          </section>
+        )}
 
         {/* Service Categories */}
         <section className="space-y-5">

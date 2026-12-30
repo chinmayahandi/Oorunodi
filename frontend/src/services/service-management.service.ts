@@ -128,6 +128,8 @@ export interface ServiceCreatePayload {
   district_id?: string | null;
   locality?: string | null;
   location_label?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   included_items?: string[];
   excluded_items?: string[];
   category_details: Record<string, unknown>;
@@ -170,6 +172,18 @@ export function fetchMyServices(
   });
 }
 
+async function triggerPublicRevalidate(accessToken: string, tags: string[]): Promise<void> {
+  if (typeof window === "undefined") return;
+  await fetch("/api/revalidate", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ tags }),
+  }).catch(() => undefined);
+}
+
 export function fetchMyServiceDetail(
   accessToken: string,
   serviceId: string
@@ -190,18 +204,23 @@ export function createBusinessService(
   });
 }
 
-export function updateBusinessService(
+export async function updateBusinessService(
   accessToken: string,
   serviceId: string,
   payload: Partial<Omit<ServiceCreatePayload, "business_id" | "category_slug">>
 ): Promise<ApiResponse<ServiceDetailOut>> {
-  return apiClient.patch<ServiceDetailOut>(`/services/${encodeURIComponent(serviceId)}`, payload, {
-    accessToken,
-    timeoutMs: 30000,
-  });
+  const res = await apiClient.patch<ServiceDetailOut>(
+    `/services/${encodeURIComponent(serviceId)}`,
+    payload,
+    { accessToken, timeoutMs: 30000 }
+  );
+  if (res.data.publication_status === "published") {
+    void triggerPublicRevalidate(accessToken, ["public-services", "public-home", "public-search"]);
+  }
+  return res;
 }
 
-export function updateServicePricing(
+export async function updateServicePricing(
   accessToken: string,
   serviceId: string,
   payload: {
@@ -209,35 +228,70 @@ export function updateServicePricing(
     seasonal_pricing: SeasonalPricingPayload[];
   }
 ): Promise<ApiResponse<ServiceDetailOut>> {
-  return apiClient.put<ServiceDetailOut>(
+  const res = await apiClient.put<ServiceDetailOut>(
     `/services/${encodeURIComponent(serviceId)}/pricing`,
     payload,
     { accessToken, timeoutMs: 25000 }
   );
+  if (res.data.publication_status === "published") {
+    void triggerPublicRevalidate(accessToken, ["public-services", "public-home"]);
+  }
+  return res;
 }
 
-export function updateServiceAvailability(
+export async function updateServiceAvailability(
   accessToken: string,
   serviceId: string,
   payload: ServiceAvailabilityPayload
 ): Promise<ApiResponse<ServiceDetailOut>> {
-  return apiClient.put<ServiceDetailOut>(
+  const res = await apiClient.put<ServiceDetailOut>(
     `/services/${encodeURIComponent(serviceId)}/availability`,
     payload,
     { accessToken, timeoutMs: 25000 }
   );
+  if (res.data.publication_status === "published") {
+    void triggerPublicRevalidate(accessToken, ["public-services", "public-home"]);
+  }
+  return res;
 }
 
-export function transitionServiceStatus(
+export async function manageServiceImages(
+  accessToken: string,
+  serviceId: string,
+  payload: {
+    cover_image_id?: string | null;
+    ordered_image_ids?: string[] | null;
+    remove_image_id?: string | null;
+  }
+): Promise<ApiResponse<ServiceDetailOut>> {
+  const res = await apiClient.patch<ServiceDetailOut>(
+    `/services/${encodeURIComponent(serviceId)}/images`,
+    payload,
+    { accessToken, timeoutMs: 25000 }
+  );
+  if (res.data.publication_status === "published") {
+    void triggerPublicRevalidate(accessToken, ["public-services", "public-home"]);
+  }
+  return res;
+}
+
+export async function transitionServiceStatus(
   accessToken: string,
   serviceId: string,
   action: ServiceStatusAction
 ): Promise<ApiResponse<ServiceDetailOut>> {
-  return apiClient.post<ServiceDetailOut>(
+  const res = await apiClient.post<ServiceDetailOut>(
     `/services/${encodeURIComponent(serviceId)}/status`,
     { action },
     { accessToken, timeoutMs: 25000 }
   );
+  void triggerPublicRevalidate(accessToken, [
+    "public-services",
+    "public-categories",
+    "public-home",
+    "public-search",
+  ]);
+  return res;
 }
 
 export function fetchAdminServices(

@@ -26,7 +26,7 @@ export default function GlobalError({
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-cream py-16">
       <Container size="narrow" className="flex flex-col items-center text-center">
-        <OoruNodiBrand size="md" showKannada />
+        <OoruNodiBrand size="md" />
         <div className="mt-8 w-full max-w-lg rounded-2xl border border-border bg-white p-8 ooru-card-elevated">
           <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-cultural/10 text-cultural">
             <AlertTriangle className="size-7" />
@@ -35,8 +35,7 @@ export default function GlobalError({
             Something went wrong
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-secondary-ink">
-            OoruNodi encountered an unexpected issue while rendering this page. You can retry the
-            action or return to the main portal.
+            Something went wrong. Please try again or return to the main portal.
           </p>
           {error.digest && (
             <p className="mt-3 font-mono text-xs text-secondary-ink">

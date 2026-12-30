@@ -1,30 +1,30 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Compass, Landmark, MapPin, Trees } from "lucide-react";
+import { ArrowRight, MapPin } from "lucide-react";
 
 import { Container } from "@/components/common/Container";
-import { EmptyState } from "@/components/common/EmptyState";
-import { CardGridSkeleton } from "@/components/common/LoadingScreen";
 import { SectionHeading } from "@/components/common/SectionHeading";
+import { CategoryIllustration } from "@/components/public/CategoryIllustration";
 import { HomeHeroSection } from "@/components/public/HomeHeroSection";
+import { KarnatakaDistrictsPartnerMap } from "@/components/public/KarnatakaDistrictsPartnerMap";
+import { ListYourBusinessSection } from "@/components/public/ListYourBusinessSection";
 import {
-  PublicBusinessCard,
-  PublicCategoryCard,
   PublicDestinationCard,
   PublicServiceCard,
 } from "@/components/public/TourismCards";
-import { Button } from "@/components/ui/button";
 import { env } from "@/config/env";
 import { BRANDING } from "@/constants/branding";
 import { SERVICE_CATEGORIES } from "@/constants/categories";
+import { optimizeCloudinaryUrl } from "@/lib/cloudinary-url";
 import { getPublicDistricts, getPublicHome, getPublicServices } from "@/services/public.service";
-import type { PublicCategoryItem } from "@/types/public";
+import type { PublicCategoryItem, PublicDestinationSummary } from "@/types/public";
 
 export const metadata: Metadata = {
-  title: `${BRANDING.name} — Discover Karnataka, Experience Local`,
+  title: `${BRANDING.name} — Discover Karnataka`,
   description:
-    "Explore Karnataka districts, popular tourist destinations, eight local tourism experiences, and verified local businesses across Karnataka.",
+    "Explore Karnataka destinations, verified local stays, guides, culture, food, crafts, and adventure experiences across Karnataka.",
   alternates: {
     canonical: "/",
   },
@@ -32,15 +32,32 @@ export const metadata: Metadata = {
 
 export const revalidate = 600;
 
-async function HeroWithDistricts() {
-  const allDistrictsPage = await getPublicDistricts({ page: 1, page_size: 35, sort: "alpha_asc" });
-  return <HomeHeroSection districts={allDistrictsPage?.items ?? []} />;
+const CATEGORY_SHORT_LABELS: Record<string, string> = {
+  accommodation: "Stays",
+  "tourist-guides": "Guides",
+  "cultural-activities": "Culture",
+  "local-food": "Food",
+  "adventure-tourism": "Adventure",
+  transportation: "Transport",
+  handicrafts: "Crafts",
+  "rural-tourism": "Rural",
+};
+
+function findDestination(
+  destinations: PublicDestinationSummary[],
+  matchers: readonly string[]
+): PublicDestinationSummary | undefined {
+  return destinations.find((d) => {
+    const hay = `${d.slug} ${d.name} ${d.district_slug ?? ""} ${d.district_name ?? ""}`.toLowerCase();
+    return matchers.some((m) => hay.includes(m));
+  });
 }
 
 async function HomeDiscoverySections() {
-  const [homeData, featuredServicesData] = await Promise.all([
+  const [homeData, featuredServicesData, districtsData] = await Promise.all([
     getPublicHome(),
     getPublicServices({ page: 1, page_size: 6 }),
+    getPublicDistricts({ page: 1, page_size: 35, sort: "alpha_asc" }),
   ]);
 
   const categories: PublicCategoryItem[] =
@@ -60,158 +77,58 @@ async function HomeDiscoverySections() {
   const featuredDestinations = homeData?.featured_destinations ?? [];
   const featuredServices = featuredServicesData?.items ?? [];
   const featuredBusinesses = homeData?.featured_businesses ?? [];
+  const districts = districtsData?.items ?? [];
 
-  const themeGroups = [
+  const coorgMatch = findDestination(featuredDestinations, ["kodagu", "coorg"]);
+  const mysuruMatch = findDestination(featuredDestinations, ["mysuru", "mysore"]);
+
+  const spotlightCards = [
     {
-      label: "Heritage & Monuments",
-      href: "/destinations?tourism_type=heritage",
-      icon: Landmark,
+      title: "Coorg",
+      href: coorgMatch ? `/destinations/${coorgMatch.slug}` : "/districts/kodagu",
+      imageUrl:
+        optimizeCloudinaryUrl(
+          coorgMatch?.primary_image_url ?? BRANDING.publicImages.heroWesternGhats,
+          960
+        ) ?? BRANDING.publicImages.heroWesternGhats,
+      alt: coorgMatch?.primary_image_alt ?? "Misty green coffee hills of Coorg (Kodagu), Karnataka",
     },
     {
-      label: "Nature & Western Ghats",
-      href: "/destinations?tourism_type=nature",
-      icon: Trees,
+      title: "Mysuru",
+      href: mysuruMatch ? `/destinations/${mysuruMatch.slug}` : "/districts/mysuru",
+      imageUrl:
+        optimizeCloudinaryUrl(
+          mysuruMatch?.primary_image_url ?? BRANDING.publicImages.mysuruPalace,
+          960
+        ) ?? BRANDING.publicImages.mysuruPalace,
+      alt: mysuruMatch?.primary_image_alt ?? "Illuminated Mysuru Palace heritage architecture, Karnataka",
     },
-    {
-      label: "Coastal & Rural Trails",
-      href: "/destinations?tourism_type=coastal",
-      icon: Compass,
-    },
-    {
-      label: "Culture & Festivals",
-      href: "/culture",
-      icon: MapPin,
-    },
-  ];
+  ] as const;
+
+  const bannerSrc =
+    optimizeCloudinaryUrl(BRANDING.publicImages.hampiChariot, 1600) ??
+    BRANDING.publicImages.hampiChariot;
 
   return (
-    <>
-      {/* 2. All Eight Tourism Categories (Compact horizontal swipe on mobile, 4-col grid on desktop) */}
-      <section aria-labelledby="home-categories-heading">
-        <Container className="space-y-4 sm:space-y-6">
-          <div className="flex items-end justify-between gap-3">
-            <SectionHeading
-              eyebrow="Experiences"
-              title="Browse by Category"
-              description="Verified stays, local guides, cultural arts, food, adventure, transport, crafts, and rural trails."
-            />
-            <Link
-              href="/categories"
-              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
-            >
-              All 8
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-
-          <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
-            {categories.map((cat) => (
-              <div key={cat.slug} className="w-[144px] shrink-0 snap-start sm:w-auto">
-                <PublicCategoryCard category={cat} />
-              </div>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      {/* 3. Popular Karnataka Destinations */}
-      <section aria-labelledby="home-destinations-heading">
-        <Container className="space-y-4 sm:space-y-6">
-          <div className="flex items-end justify-between gap-3">
-            <SectionHeading
-              eyebrow="Destinations"
-              title="Popular Places in Karnataka"
-              description="Iconic heritage monuments, misty hill stations, and coastal getaways."
-            />
-            <div className="flex shrink-0 items-center gap-3">
-              <Link
-                href="/map"
-                className="hidden text-xs font-semibold text-[#64748B] hover:text-[#126B45] sm:inline-block sm:text-sm"
-              >
-                Map
-              </Link>
-              <Link
-                href="/destinations"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
-              >
-                View All
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </div>
-          </div>
-
-          {featuredDestinations.length > 0 ? (
-            <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
-              {featuredDestinations.map((dest) => (
-                <div key={dest.id} className="w-[272px] shrink-0 snap-start sm:w-auto">
-                  <PublicDestinationCard destination={dest} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="Destinations are currently unavailable"
-              description="Browse Karnataka districts while destination listings load."
-            />
-          )}
-        </Container>
-      </section>
-
-      {/* 4. Eligible Published Services (Instant Booking Ready) */}
-      <section
-        aria-labelledby="home-services-heading"
-        className="border-y border-[#E2E8F0] bg-white py-8 sm:py-12"
-      >
-        <Container className="space-y-4 sm:space-y-6">
-          <div className="flex items-end justify-between gap-3">
-            <SectionHeading
-              eyebrow="Instant Booking"
-              title="Verified Experiences & Stays"
-              description="Real INR pricing and live availability from administrator-verified local partners."
-            />
-            <Link
-              href="/search?entity_type=service"
-              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
-            >
-              Browse All
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-
-          {featuredServices.length > 0 ? (
-            <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
-              {featuredServices.map((svc) => (
-                <div key={svc.id} className="w-[280px] shrink-0 snap-start sm:w-auto">
-                  <PublicServiceCard service={svc} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="No published services available yet"
-              description="Verified local services appear here once partners publish listings."
-            />
-          )}
-
-          {/* Compact Regional Themes Strip */}
-          <div className="grid grid-cols-2 gap-2.5 pt-2 lg:grid-cols-4">
-            {themeGroups.map((group) => {
-              const Icon = group.icon;
+    <div className="space-y-8 sm:space-y-12">
+      {/* 1. Eight Service Categories (4x2 Mobile, 8x1 Single Row Desktop up to 1440px) */}
+      <section aria-label="Tourism Categories" className="pt-5 sm:pt-7">
+        <Container size="wide">
+          <div className="grid grid-cols-4 gap-x-2.5 gap-y-4 lg:grid-cols-8 lg:gap-4">
+            {categories.slice(0, 8).map((cat) => {
+              const shortLabel = CATEGORY_SHORT_LABELS[cat.slug] ?? cat.name;
               return (
                 <Link
-                  key={group.label}
-                  href={group.href}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] px-3 py-2.5 transition-colors hover:border-[#126B45]/40 hover:bg-[#126B45]/5"
+                  key={cat.slug}
+                  href={`/categories/${cat.slug}`}
+                  className="group flex flex-col items-center rounded-2xl px-1 py-1.5 text-center transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E5B37]"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#126B45]/10 text-[#126B45]">
-                      <Icon className="size-4" aria-hidden="true" />
-                    </span>
-                    <span className="truncate text-xs font-semibold text-[#172B24] sm:text-sm">
-                      {group.label}
-                    </span>
+                  <div className="flex size-16 items-center justify-center rounded-2xl transition-transform duration-200 group-hover:scale-105 sm:size-[74px]">
+                    <CategoryIllustration slug={cat.slug} className="size-14 sm:size-16" />
+                  </div>
+                  <span className="mt-1.5 text-xs font-semibold tracking-tight text-[#172B24] group-hover:text-[#0E5B37] sm:text-[13px]">
+                    {shortLabel}
                   </span>
-                  <ArrowRight className="hidden size-3.5 shrink-0 text-[#64748B] sm:block" />
                 </Link>
               );
             })}
@@ -219,46 +136,216 @@ async function HomeDiscoverySections() {
         </Container>
       </section>
 
-      {/* 5. Verified Local Businesses */}
-      <section aria-labelledby="home-businesses-heading">
-        <Container className="space-y-4 sm:space-y-6">
-          <div className="flex items-end justify-between gap-3">
-            <SectionHeading
-              eyebrow="Local Partners"
-              title="Verified Local Businesses"
-              description="Administrator-approved hospitality, guide, food, and heritage businesses."
+      {/* 2. Discover Karnataka Banner featuring Hampi */}
+      <section aria-label="Discover Karnataka">
+        <Container size="wide">
+          <Link
+            href="/explore"
+            className="group relative block h-[196px] w-full overflow-hidden rounded-2xl bg-[#1F2F28] shadow-[0_6px_20px_rgba(23,43,36,0.08)] sm:h-[300px] lg:h-[360px]"
+          >
+            <Image
+              src={bannerSrc}
+              alt="Hampi Stone Chariot UNESCO heritage site in Karnataka"
+              fill
+              priority
+              sizes="(max-width: 768px) 100vw, 1440px"
+              className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
             />
-            <Link
-              href="/businesses"
-              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#126B45] hover:underline sm:text-sm"
-            >
-              Directory
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-
-          {featuredBusinesses.length > 0 ? (
-            <div className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
-              {featuredBusinesses.map((biz) => (
-                <div key={biz.id} className="w-[272px] shrink-0 snap-start sm:w-auto">
-                  <PublicBusinessCard business={biz} />
-                </div>
-              ))}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-transparent"
+            />
+            <div className="relative z-10 flex h-full flex-col justify-end p-5 sm:justify-center sm:p-10 lg:p-14">
+              <div className="max-w-md">
+                <h1 className="font-brand-serif text-[30px] leading-[1.08] font-bold tracking-tight text-white sm:text-[48px] lg:text-[56px]">
+                  Discover
+                  <br />
+                  Karnataka
+                </h1>
+                <svg
+                  viewBox="0 0 180 12"
+                  fill="none"
+                  aria-hidden="true"
+                  className="mt-1.5 h-2.5 w-32 sm:w-48"
+                >
+                  <path
+                    d="M3 4C48 11 118 9 176 3"
+                    stroke="#F2B418"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
             </div>
-          ) : (
-            <EmptyState
-              title="No verified businesses published yet"
-              description="Administrator-approved local tourism businesses appear here."
-              action={
-                <Button variant="primary" size="sm" asChild>
-                  <Link href="/register/business">Register Business</Link>
-                </Button>
-              }
-            />
-          )}
+          </Link>
         </Container>
       </section>
-    </>
+
+      {/* 3. Coorg and Mysuru Destination Cards Side-by-Side */}
+      <section aria-label="Featured Karnataka Destinations">
+        <Container size="wide">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5">
+            {spotlightCards.map((card) => (
+              <Link
+                key={card.title}
+                href={card.href}
+                className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-[#1F2F28] shadow-[0_6px_18px_rgba(23,43,36,0.08)] sm:aspect-[16/9]"
+              >
+                <Image
+                  src={card.imageUrl}
+                  alt={card.alt}
+                  fill
+                  sizes="(max-width: 768px) 50vw, 700px"
+                  className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.04]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
+                />
+                <span className="font-brand-serif relative z-10 flex h-full items-end p-3.5 text-xl font-bold tracking-tight text-white sm:p-6 sm:text-[30px]">
+                  {card.title}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      {/* 4. Popular Destinations Across Karnataka (Hidden if no DB records) */}
+      {featuredDestinations.length > 0 && (
+        <section aria-labelledby="home-destinations-heading">
+          <Container size="wide" className="space-y-4 sm:space-y-6">
+            <div className="flex items-end justify-between gap-3">
+              <SectionHeading
+                eyebrow="Destinations"
+                title="Popular Destinations Across Karnataka"
+                description="Heritage monuments, misty Western Ghats hills, and coastal escapes."
+              />
+              <Link
+                href="/destinations"
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#0E5B37] hover:underline sm:text-sm"
+              >
+                View All
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {featuredDestinations.slice(0, 6).map((dest) => (
+                <PublicDestinationCard key={dest.id} destination={dest} />
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 5. Featured Local Experiences (Hidden if no DB records) */}
+      {featuredServices.length > 0 && (
+        <section
+          aria-labelledby="home-services-heading"
+          className="border-y border-[#E7E2D8] bg-white/75 py-8 sm:py-12"
+        >
+          <Container size="wide" className="space-y-4 sm:space-y-6">
+            <div className="flex items-end justify-between gap-3">
+              <SectionHeading
+                eyebrow="Experiences"
+                title="Featured Local Experiences"
+                description="Verified stays, local guides, regional cuisine, crafts, and tours across Karnataka."
+              />
+              <Link
+                href="/search?entity_type=service"
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#0E5B37] hover:underline sm:text-sm"
+              >
+                Browse All
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {featuredServices.map((svc) => (
+                <PublicServiceCard key={svc.id} service={svc} />
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 6. Local Partners — Interactive 31-District Karnataka Map */}
+      <KarnatakaDistrictsPartnerMap
+        districts={districts}
+        featuredBusinesses={featuredBusinesses}
+      />
+
+      {/* 7. Explore Karnataka by District (Hidden if no DB records) */}
+      {districts.length > 0 && (
+        <section aria-labelledby="home-districts-heading">
+          <Container size="wide" className="space-y-4 sm:space-y-6">
+            <div className="flex items-end justify-between gap-3">
+              <SectionHeading
+                eyebrow="31 Districts"
+                title="Explore Karnataka by District"
+                description="Browse regional culture, landscapes, and local hosts district by district."
+              />
+              <Link
+                href="/districts"
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#0E5B37] hover:underline sm:text-sm"
+              >
+                All Districts
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {(districts.filter((d) => d.is_featured).length > 0
+                ? districts.filter((d) => d.is_featured)
+                : districts
+              )
+                .slice(0, 8)
+                .map((dist) => (
+                <Link
+                  key={dist.id}
+                  href={`/districts/${dist.slug}`}
+                  className="group flex items-center justify-between gap-2 rounded-2xl border border-[#E7E2D8] bg-white p-3.5 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:border-[#0E5B37]/40 hover:shadow-md"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF5F1] text-[#0E5B37]">
+                      <MapPin className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#172B24] group-hover:text-[#0E5B37]">
+                        {dist.name}
+                      </p>
+                      <p className="truncate text-[11px] text-[#5F6F66]">{dist.region}</p>
+                    </div>
+                  </div>
+                  <ArrowRight className="hidden size-4 shrink-0 text-[#8C968F] group-hover:text-[#0E5B37] sm:block" />
+                </Link>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 8. List Your Business Section */}
+      <ListYourBusinessSection />
+    </div>
+  );
+}
+
+function HomeSectionsSkeleton() {
+  return (
+    <Container size="wide" className="space-y-6 pt-6 pb-10">
+      <div className="grid grid-cols-4 gap-3 lg:grid-cols-8">
+        {Array.from({ length: 8 }).map((_, idx) => (
+          <div key={idx} className="h-20 animate-pulse rounded-2xl bg-[#EFEAE0]" />
+        ))}
+      </div>
+      <div className="h-[220px] animate-pulse rounded-2xl bg-[#EFEAE0] sm:h-[340px]" />
+      <div className="grid grid-cols-2 gap-4">
+        <div className="aspect-[4/3] animate-pulse rounded-2xl bg-[#EFEAE0] sm:aspect-[16/9]" />
+        <div className="aspect-[4/3] animate-pulse rounded-2xl bg-[#EFEAE0] sm:aspect-[16/9]" />
+      </div>
+    </Container>
   );
 }
 
@@ -276,58 +363,19 @@ export default function HomePage() {
   };
 
   return (
-    <div className="space-y-8 pb-12 sm:space-y-12 sm:pb-16">
+    <div className="min-h-full bg-[#FAF7F0]">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* 1. Hero + Search */}
-      <Suspense fallback={<HomeHeroSection districts={[]} />}>
-        <HeroWithDistricts />
-      </Suspense>
+      {/* Search Bar */}
+      <HomeHeroSection />
 
-      {/* 2–5. Categories, Destinations, Services, Verified Businesses */}
-      <Suspense
-        fallback={
-          <Container className="space-y-6">
-            <CardGridSkeleton count={6} />
-          </Container>
-        }
-      >
+      {/* Categories, Banner, Coorg & Mysuru, Popular Destinations, Experiences, Businesses, Districts & Business CTA */}
+      <Suspense fallback={<HomeSectionsSkeleton />}>
         <HomeDiscoverySections />
       </Suspense>
-
-      {/* 6. Compact Business Partner Strip */}
-      <section aria-labelledby="home-business-cta">
-        <Container>
-          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#126B45]/20 bg-[#064E3B] p-5 text-white sm:flex-row sm:items-center sm:gap-6 sm:p-7">
-            <div className="max-w-2xl space-y-1.5">
-              <span className="inline-block text-[11px] font-semibold tracking-wider text-[#F5B700] uppercase">
-                Partner with OoruNodi
-              </span>
-              <h2 id="home-business-cta" className="text-lg font-bold sm:text-2xl">
-                List your local Karnataka tourism business
-              </h2>
-              <p className="hidden text-sm leading-relaxed text-white/85 sm:block">
-                Register homestays, tourist guides, cultural performances, local cuisine, or rural
-                experiences for verified discovery.
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <Button variant="gold" size="sm" asChild>
-                <Link href="/register/business">
-                  <BadgeCheck className="size-4" />
-                  Register Business
-                </Link>
-              </Button>
-              <Button variant="secondary" size="sm" asChild>
-                <Link href="/login?portal=business">Business Portal</Link>
-              </Button>
-            </div>
-          </div>
-        </Container>
-      </section>
     </div>
   );
 }

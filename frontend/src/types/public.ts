@@ -91,12 +91,43 @@ export interface PublicBusinessSummary {
   review_count: number;
 }
 
+export interface PublicAttractionSummary {
+  id: string;
+  destination_id: string;
+  destination_name: string | null;
+  destination_slug: string | null;
+  district_id: string;
+  district_name: string | null;
+  district_slug: string | null;
+  slug: string;
+  name: string;
+  summary: string | null;
+  attraction_type: string;
+  visiting_hours: string | null;
+  entry_fees: string | null;
+  estimated_visit_minutes: number;
+  latitude: number | null;
+  longitude: number | null;
+  image_url: string | null;
+  is_featured: boolean;
+}
+
+export interface PublicNearbyServiceItem {
+  service: PublicServiceSummary;
+  match_reason: string;
+  distance_km: number | null;
+  is_available_for_dates: boolean;
+  remaining_capacity: number | null;
+  quoted_price_paise: number | null;
+}
+
 export interface PublicDestinationDetail extends PublicDestinationSummary {
   historical_info: string | null;
   historical_info_kn: string | null;
   cultural_info: string | null;
   cultural_info_kn: string | null;
   main_attractions: string[];
+  attractions: PublicAttractionSummary[];
   visiting_hours: string | null;
   entry_fees: string | null;
   accessibility_info: string | null;
@@ -105,6 +136,18 @@ export interface PublicDestinationDetail extends PublicDestinationSummary {
   images: PublicImageItem[];
   nearby_destinations: PublicDestinationSummary[];
   nearby_businesses: PublicBusinessSummary[];
+  nearby_service_items?: PublicNearbyServiceItem[];
+  nearby_services_by_category?: Record<string, PublicNearbyServiceItem[]>;
+}
+
+export interface PublicAttractionDetail extends PublicAttractionSummary {
+  description: string | null;
+  accessibility_info: string | null;
+  visitor_tips: string[];
+  nearby_attractions: PublicAttractionSummary[];
+  nearby_destinations: PublicDestinationSummary[];
+  nearby_service_items: PublicNearbyServiceItem[];
+  nearby_services_by_category: Record<string, PublicNearbyServiceItem[]>;
 }
 
 export interface PublicCategoryItem {
@@ -139,6 +182,10 @@ export interface PublicServiceSummary {
   discount_percent?: number;
   pricing_unit: string | null;
   availability_summary?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  average_rating?: number | null;
+  review_count?: number;
   category_details: Record<string, unknown>;
 }
 
@@ -197,12 +244,23 @@ export interface PublicReviewItem {
   rating: number;
   title: string | null;
   comment: string | null;
+  reviewer_name?: string | null;
+  booking_ref?: string | null;
+  is_sandbox_booking?: boolean;
+  images?: PublicImageItem[];
+  business_response?: string | null;
+  business_responded_at?: string | null;
   created_at: string;
 }
 
 export interface PublicServiceDetail extends PublicServiceSummary {
   description: string | null;
   location_label?: string | null;
+  business_phone?: string | null;
+  business_email?: string | null;
+  operating_hours_label?: string | null;
+  cancellation_policy_summary?: string | null;
+  booking_window_days?: number;
   included_items?: string[];
   excluded_items?: string[];
   images: PublicImageItem[];
@@ -284,6 +342,7 @@ export interface PublicDistrictDetail extends PublicDistrictSummary {
   source_reference: string | null;
   taluks: PublicTalukItem[];
   destinations: PublicDestinationSummary[];
+  attractions?: PublicAttractionSummary[];
   businesses: PublicBusinessSummary[];
   culture_highlights: PublicCultureItem[];
   events: PublicEventItem[];
@@ -296,7 +355,7 @@ export interface PublicCategoryDetail {
 }
 
 export interface PublicSearchResultItem {
-  entity_type: "district" | "destination" | "service" | "business" | "culture" | "event";
+  entity_type: "district" | "destination" | "attraction" | "service" | "business" | "culture" | "event";
   id: string;
   slug: string;
   title: string;
@@ -309,7 +368,7 @@ export interface PublicSearchResultItem {
 }
 
 export interface PublicSearchSuggestion {
-  entity_type: "district" | "destination" | "service" | "business" | "culture" | "event";
+  entity_type: "district" | "destination" | "attraction" | "service" | "business" | "culture" | "event";
   label: string;
   label_kn: string | null;
   href: string;
@@ -317,7 +376,7 @@ export interface PublicSearchSuggestion {
 }
 
 export interface PublicMapMarker {
-  marker_type: "destination" | "business";
+  marker_type: "destination" | "attraction" | "business" | "service";
   id: string;
   slug: string;
   title: string;
@@ -327,7 +386,19 @@ export interface PublicMapMarker {
   category: string | null;
   latitude: number;
   longitude: number;
+  starting_price_paise?: number | null;
+  average_rating?: number | null;
+  review_count?: number;
+  location_verified?: boolean;
   href: string;
+}
+
+export interface SmartRecommendationsData {
+  recommended_for_you: PublicServiceSummary[];
+  explore_nearby: PublicServiceSummary[];
+  similar_experiences: PublicServiceSummary[];
+  popular_destinations: PublicDestinationSummary[];
+  based_on: string[];
 }
 
 export interface PublicHomeData {

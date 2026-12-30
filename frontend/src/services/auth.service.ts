@@ -1,3 +1,8 @@
+import {
+  classifyAppError,
+  isBrowserOffline,
+  STANDARD_ERROR_MESSAGES,
+} from "@/lib/error-handler";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ApiClientError, apiClient } from "@/services/api-client";
 import type {
@@ -125,8 +130,10 @@ export async function loginWithPassword(email: string, password: string) {
 
       if (isTransientSupabaseNetworkError(error)) {
         throw new AuthServiceError(
-          "Temporary connection reset while contacting the authentication service. Please try again.",
-          "AUTH_NETWORK_RESET"
+          isBrowserOffline()
+            ? STANDARD_ERROR_MESSAGES.offline
+            : STANDARD_ERROR_MESSAGES.serverUnavailable,
+          isBrowserOffline() ? "OFFLINE" : "AUTH_NETWORK_RESET"
         );
       }
       throw new AuthServiceError(error.message, error.code ?? "LOGIN_FAILED");
@@ -140,8 +147,10 @@ export async function loginWithPassword(email: string, password: string) {
       }
       if (isTransientSupabaseNetworkError(err)) {
         throw new AuthServiceError(
-          "Temporary connection reset while contacting the authentication service. Please try again.",
-          "AUTH_NETWORK_RESET"
+          isBrowserOffline()
+            ? STANDARD_ERROR_MESSAGES.offline
+            : STANDARD_ERROR_MESSAGES.serverUnavailable,
+          isBrowserOffline() ? "OFFLINE" : "AUTH_NETWORK_RESET"
         );
       }
       throw new AuthServiceError(
@@ -154,12 +163,40 @@ export async function loginWithPassword(email: string, password: string) {
   throw new AuthServiceError("Could not complete sign in. Please try again.", "LOGIN_FAILED");
 }
 
+function clearSupabaseBrowserStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && (k.startsWith("sb-") || k.includes("supabase.auth"))) {
+        keysToDelete.push(k);
+      }
+    }
+    keysToDelete.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // ignore storage access issues
+  }
+  try {
+    document.cookie.split(";").forEach((entry) => {
+      const cookieName = entry.split("=")[0]?.trim();
+      if (cookieName && cookieName.startsWith("sb-")) {
+        document.cookie = `${cookieName}=; Path=/; Max-Age=0; SameSite=Lax`;
+      }
+    });
+  } catch {
+    // ignore cookie cleanup issues
+  }
+}
+
 export async function logoutAccount(): Promise<void> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) return;
-  const { error } = await supabase.auth.signOut();
-  if (error) {
-    throw new AuthServiceError(error.message, error.code ?? "LOGOUT_FAILED");
+  try {
+    if (supabase) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    }
+  } finally {
+    clearSupabaseBrowserStorage();
   }
 }
 
@@ -293,19 +330,106 @@ export async function fetchAuthMeWithRefresh(
   }
 }
 
+export function formatLoginAuthError(err: unknown): {
+  message: string;
+  needsVerification: boolean;
+} {
+  const base = formatAuthError(err);
+  if (base.needsVerification) {
+    return base;
+  }
+
+  const rawCode =
+    err instanceof ApiClientError || err instanceof AuthServiceError
+      ? String(err.code || "").toUpperCase()
+      : "";
+  const rawMsg = err instanceof Error ? err.message.toLowerCase() : base.message.toLowerCase();
+
+  if (
+    rawCode === "OFFLINE" ||
+    rawCode === "NETWORK_ERROR" ||
+    rawCode === "AUTH_NETWORK_RESET" ||
+    rawMsg.includes("unable to connect") ||
+    rawMsg.includes("internet connection") ||
+    rawMsg.includes("you're offline") ||
+    rawMsg.includes("failed to fetch")
+  ) {
+    return {
+      message: "Unable to connect. Please check your internet connection.",
+      needsVerification: false,
+    };
+  }
+
+  if (
+    rawCode === "INVALID_CREDENTIALS" ||
+    rawMsg.includes("invalid login credentials") ||
+    rawMsg.includes("incorrect email or password") ||
+    rawMsg.includes("invalid email or password")
+  ) {
+    return {
+      message: "Invalid email or password. Please try again.",
+      needsVerification: false,
+    };
+  }
+
+  if (
+    rawCode === "PENDING_BUSINESS_APPROVAL" ||
+    rawCode === "BUSINESS_VERIFICATION_PENDING" ||
+    rawMsg.includes("verification is pending")
+  ) {
+    return {
+      message: "Your business verification is pending.",
+      needsVerification: false,
+    };
+  }
+
+  if (
+    rawCode === "TOKEN_EXPIRED" ||
+    rawCode === "INVALID_TOKEN" ||
+    rawCode === "UNAUTHENTICATED" ||
+    rawMsg.includes("session has expired")
+  ) {
+    return {
+      message: "Your session has expired. Please sign in again.",
+      needsVerification: false,
+    };
+  }
+
+  if (
+    rawCode === "FORBIDDEN_ROLE" ||
+    rawCode === "FORBIDDEN" ||
+    rawMsg.includes("permission")
+  ) {
+    return {
+      message: "You do not have permission to access this page.",
+      needsVerification: false,
+    };
+  }
+
+  if (
+    err instanceof ApiClientError &&
+    err.status >= 500
+  ) {
+    return {
+      message: "Something went wrong. Please try again.",
+      needsVerification: false,
+    };
+  }
+
+  return base;
+}
+
 export function formatAuthError(err: unknown): { message: string; needsVerification: boolean } {
   if (err instanceof ApiClientError) {
     switch (err.code) {
       case "TOKEN_EXPIRED":
-        return { message: "Your session has expired. Please sign in again.", needsVerification: false };
       case "INVALID_TOKEN":
       case "TOKEN_CLOCK_SKEW":
       case "INVALID_TOKEN_ALGORITHM":
       case "UNAUTHENTICATED":
-        return {
-          message: "Your authentication session could not be verified. Please sign in again.",
-          needsVerification: false,
-        };
+        return { message: STANDARD_ERROR_MESSAGES.sessionExpired, needsVerification: false };
+      case "EMAIL_NOT_VERIFIED":
+        return { message: STANDARD_ERROR_MESSAGES.emailNotVerified, needsVerification: true };
       case "ACCOUNT_SUSPENDED":
       case "ACCOUNT_DEACTIVATED":
         return {
@@ -320,45 +444,34 @@ export function formatAuthError(err: unknown): { message: string; needsVerificat
         };
       case "FORBIDDEN_ROLE":
       case "MFA_REQUIRED":
-        return { message: err.message, needsVerification: false };
+        return {
+          message: err.message || STANDARD_ERROR_MESSAGES.permissionDenied,
+          needsVerification: false,
+        };
+      case "OFFLINE":
+        return { message: STANDARD_ERROR_MESSAGES.offline, needsVerification: false };
+      case "REQUEST_TIMEOUT":
+        return { message: STANDARD_ERROR_MESSAGES.timeout, needsVerification: false };
       case "AUTH_PROVIDER_UNAVAILABLE":
       case "DATABASE_UNAVAILABLE":
       case "NETWORK_ERROR":
-      case "REQUEST_TIMEOUT":
         return {
-          message:
-            "Unable to reach the OoruNodi server right now. If the backend is waking up, please wait a few seconds and retry.",
+          message: STANDARD_ERROR_MESSAGES.serverUnavailable,
           needsVerification: false,
         };
       default:
-        return { message: err.message, needsVerification: false };
+        return {
+          message: classifyAppError(err, "auth").message,
+          needsVerification: false,
+        };
     }
   }
 
-  const rawMsg = err instanceof Error ? err.message : "Authentication failed. Please try again.";
-  const lower = rawMsg.toLowerCase();
-
-  if (lower.includes("invalid login credentials")) {
-    return { message: "Incorrect email address or password.", needsVerification: false };
-  }
-  if (lower.includes("email not confirmed") || lower.includes("confirm")) {
-    return {
-      message: "Email verification is required before signing in.",
-      needsVerification: true,
-    };
-  }
-  if (
-    lower.includes("failed to fetch") ||
-    lower.includes("connection reset") ||
-    lower.includes("network")
-  ) {
-    return {
-      message:
-        "Temporary network reset reaching authentication. Please wait a few seconds and try again.",
-      needsVerification: false,
-    };
-  }
-  return { message: rawMsg, needsVerification: false };
+  const classified = classifyAppError(err, "auth");
+  return {
+    message: classified.message,
+    needsVerification: Boolean(classified.needsVerification),
+  };
 }
 
 export function fetchAuthSession(accessToken: string): Promise<ApiResponse<AuthSessionSummary>> {

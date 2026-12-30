@@ -561,7 +561,7 @@ function AdminFinanceContent({ accessToken }: AdminSessionContextValue) {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         {bk.payment_status_snapshot === "captured" &&
-                        bk.refund_status_snapshot !== "refunded" ? (
+                          bk.refund_status_snapshot !== "refunded" ? (
                           <Button
                             size="sm"
                             variant="secondary"

@@ -19,7 +19,7 @@ from app.integrations.supabase import (
 logger = logging.getLogger("oorunodi.repositories.user")
 _PHONE_RE = re.compile(r"^\+?[0-9]{10,15}$")
 
-_SEC_CTX_TTL_SECONDS = 5.0
+_SEC_CTX_TTL_SECONDS = 20.0
 _SEC_CTX_MAX_ENTRIES = 512
 _sec_ctx_lock = threading.Lock()
 _sec_ctx_cache: dict[str, tuple[float, dict[str, Any]]] = {}
