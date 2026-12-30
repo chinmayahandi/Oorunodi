@@ -71,6 +71,7 @@ function MyServicesContent({ accessToken }: BusinessSessionContextValue) {
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorServiceId, setErrorServiceId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchEligibleServiceContexts(accessToken)
@@ -111,6 +112,7 @@ function MyServicesContent({ accessToken }: BusinessSessionContextValue) {
   ) => {
     setActingId(svc.id);
     setErrorMsg(null);
+    setErrorServiceId(null);
     try {
       const res = await transitionServiceStatus(accessToken, svc.id, action);
       setItems((prev) => prev.map((it) => (it.id === svc.id ? res.data : it)));
@@ -122,6 +124,7 @@ function MyServicesContent({ accessToken }: BusinessSessionContextValue) {
       void loadServices();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not update service status.");
+      setErrorServiceId(svc.id);
     } finally {
       setActingId(null);
     }
@@ -225,7 +228,18 @@ function MyServicesContent({ accessToken }: BusinessSessionContextValue) {
         </div>
       </DashboardPanel>
 
-      {errorMsg && <ErrorState title="Service management notice" message={errorMsg} />}
+      {errorMsg && (
+        <div className="space-y-2">
+          <ErrorState title="Service management notice" message={errorMsg} />
+          {errorServiceId && (
+            <div className="flex justify-end">
+              <Button size="sm" variant="secondary" asChild>
+                <Link href={`/business/services/${errorServiceId}`}>Open Service Editor</Link>
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       <DashboardPanel contentClassName="p-0">
         {loading ? (

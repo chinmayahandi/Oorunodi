@@ -515,7 +515,11 @@ export function ServiceWizard({
         router.push(`/business/services/${res.data.id}`);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not update service status.");
+      const msg = err instanceof Error ? err.message : "Could not update service status.";
+      setErrorMsg(msg);
+      if (msg.toLowerCase().includes("category details")) {
+        setStep(2);
+      }
     } finally {
       setSaving(false);
     }

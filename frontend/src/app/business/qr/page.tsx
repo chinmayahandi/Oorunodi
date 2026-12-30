@@ -41,8 +41,12 @@ function BusinessQrContent({ accessToken }: BusinessSessionContextValue) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [cameraActive, setCameraActive] = useState(false);
+  const [detectorSupported, setDetectorSupported] = useState(true);
+  const [scanStatus, setScanStatus] = useState<string>("");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const verifyInFlightRef = useRef(false);
 
   const loadRecent = useCallback(async () => {
     try {
@@ -64,59 +68,70 @@ function BusinessQrContent({ accessToken }: BusinessSessionContextValue) {
   }, [loadRecent]);
 
   const stopCamera = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setScanStatus("");
     setCameraActive(false);
   }, []);
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
-  const handleVerify = async (tokenOverride?: string, refOverride?: string) => {
-    const token = (tokenOverride ?? qrTokenInput).trim();
-    const ref = (refOverride ?? manualRefInput).trim();
-    if (!token && !ref) {
-      setErrorMsg("Enter or scan a Booking QR token or Booking Reference (e.g., ON-BK-...).");
-      return;
-    }
-    setVerifying(true);
-    setErrorMsg(null);
-    try {
-      const res = await verifyBookingQrOrRef(accessToken, {
-        verification_token: token || undefined,
-        booking_ref: ref || undefined,
-      });
-      setVerifiedBooking(res.data);
-      setQrTokenInput("");
-      setManualRefInput("");
-      toast({
-        title: `Ticket verified — ${res.data.booking_ref}`,
-        description: "Guest check-in confirmed. Booking marked In Progress.",
-        variant: "success",
-      });
-      await loadRecent();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not verify booking QR.");
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const handleStartCamera = async () => {
-    setErrorMsg(null);
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setErrorMsg("Camera scanning is unavailable in this browser. Enter QR token or reference below.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+  const handleVerify = useCallback(
+    async (tokenOverride?: string, refOverride?: string) => {
+      const token = (tokenOverride ?? qrTokenInput).trim();
+      const ref = (refOverride ?? manualRefInput).trim();
+      if (!token && !ref) {
+        setErrorMsg("Enter or scan a Booking QR token or Booking Reference (e.g., ON-BK-...).");
+        return;
       }
+      setVerifying(true);
+      setErrorMsg(null);
+      try {
+        const res = await verifyBookingQrOrRef(accessToken, {
+          verification_token: token || undefined,
+          booking_ref: ref || undefined,
+        });
+        setVerifiedBooking(res.data);
+        setQrTokenInput("");
+        setManualRefInput("");
+        toast({
+          title: `Ticket verified — ${res.data.booking_ref}`,
+          description: "Guest check-in confirmed. Booking marked In Progress.",
+          variant: "success",
+        });
+        await loadRecent();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Could not verify booking QR.");
+      } finally {
+        setVerifying(false);
+      }
+    },
+    [accessToken, loadRecent, manualRefInput, qrTokenInput, toast]
+  );
+
+  // Attach MediaStream to <video> and run QR scanner ONLY AFTER cameraActive mounts the <video> element
+  useEffect(() => {
+    if (!cameraActive || !streamRef.current || !videoRef.current) return;
+
+    let cancelled = false;
+    const videoEl = videoRef.current;
+    videoEl.srcObject = streamRef.current;
+
+    const startPlaybackAndScan = async () => {
+      try {
+        await videoEl.play();
+      } catch {
+        // Autoplay restriction handled gracefully since video is muted & playsInline
+      }
+      if (cancelled) return;
+
       const BarcodeDetectorCtor = (
         window as unknown as {
           BarcodeDetector?: new (opts: { formats: string[] }) => {
@@ -124,29 +139,92 @@ function BusinessQrContent({ accessToken }: BusinessSessionContextValue) {
           };
         }
       ).BarcodeDetector;
-      if (BarcodeDetectorCtor) {
-        const detector = new BarcodeDetectorCtor({ formats: ["qr_code"] });
-        const tick = async () => {
-          if (!streamRef.current || !videoRef.current) return;
+
+      if (!BarcodeDetectorCtor) {
+        setDetectorSupported(false);
+        setScanStatus("Camera active — browser does not support automatic QR decoding; use the fields below.");
+        return;
+      }
+
+      setDetectorSupported(true);
+      setScanStatus("Point camera at the guest's OoruNodi QR code...");
+      const detector = new BarcodeDetectorCtor({ formats: ["qr_code"] });
+      let lastDetectAt = 0;
+
+      const tick = async (now: number) => {
+        if (cancelled || !streamRef.current || !videoRef.current) return;
+        if (
+          now - lastDetectAt >= 200 &&
+          videoEl.readyState >= 2 &&
+          videoEl.videoWidth > 0 &&
+          !verifyInFlightRef.current
+        ) {
+          lastDetectAt = now;
           try {
-            const codes = await detector.detect(videoRef.current);
-            if (codes[0]?.rawValue) {
-              setQrTokenInput(codes[0].rawValue);
+            const codes = await detector.detect(videoEl);
+            const raw = codes[0]?.rawValue?.trim();
+            if (raw) {
+              verifyInFlightRef.current = true;
+              setQrTokenInput(raw);
               stopCamera();
-              await handleVerify(codes[0].rawValue, undefined);
+              await handleVerify(raw, undefined).finally(() => {
+                verifyInFlightRef.current = false;
+              });
               return;
             }
           } catch {
-            // retry next frame
+            // Skip transient frame read errors
           }
-          if (streamRef.current) {
-            requestAnimationFrame(() => void tick());
-          }
-        };
-        requestAnimationFrame(() => void tick());
+        }
+        if (!cancelled && streamRef.current) {
+          rafRef.current = requestAnimationFrame((ts) => void tick(ts));
+        }
+      };
+
+      rafRef.current = requestAnimationFrame((ts) => void tick(ts));
+    };
+
+    void startPlaybackAndScan();
+
+    return () => {
+      cancelled = true;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
-    } catch {
-      setErrorMsg("Could not access camera. Paste the Booking Reference or QR token below.");
+    };
+  }, [cameraActive, handleVerify, stopCamera]);
+
+  const handleStartCamera = async () => {
+    setErrorMsg(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg(
+        "Camera scanning requires HTTPS or localhost with camera support. Enter QR token or reference below."
+      );
+      return;
+    }
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        });
+      } catch {
+        // Fallback for laptop/USB webcams that reject environment constraint
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+      streamRef.current = stream;
+      setCameraActive(true);
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === "NotAllowedError"
+          ? "Camera permission denied. Allow camera access in your browser site settings or paste the Booking Reference below."
+          : "Could not access camera. Ensure no other app is using it, or enter the Booking Reference below.";
+      setErrorMsg(msg);
     }
   };
 
@@ -212,8 +290,24 @@ function BusinessQrContent({ accessToken }: BusinessSessionContextValue) {
         >
           <div className="space-y-4">
             {cameraActive && (
-              <div className="overflow-hidden rounded-2xl border border-[#E4DEC9] bg-black">
-                <video ref={videoRef} className="max-h-60 w-full object-cover" muted playsInline />
+              <div className="space-y-2">
+                <div className="relative overflow-hidden rounded-2xl border border-[#E4DEC9] bg-black">
+                  <video
+                    ref={videoRef}
+                    className="aspect-video max-h-72 w-full object-cover"
+                    muted
+                    playsInline
+                    autoPlay
+                  />
+                  {detectorSupported && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="size-40 rounded-2xl border-2 border-[#F5B700]/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                    </div>
+                  )}
+                </div>
+                {scanStatus && (
+                  <p className="text-xs font-medium text-[#126B45]">{scanStatus}</p>
+                )}
               </div>
             )}
 

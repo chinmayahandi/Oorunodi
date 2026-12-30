@@ -25,6 +25,7 @@ from app.schemas.service import (
     ServicePricingUpdateRequest,
     ServiceStatusActionRequest,
     ServiceUpdateRequest,
+    _clean_str_list,
     validate_service_category_details,
 )
 
@@ -599,15 +600,48 @@ class ServiceManagementService:
                     code="DESCRIPTION_REQUIRED",
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
+            details_payload = dict(bundle.get("category_details") or {})
+            if (
+                str(bundle["category_slug"]) == "tourist-guides"
+                and not _clean_str_list(details_payload.get("destinations_covered"))
+            ):
+                fallback_locs = _clean_str_list(
+                    [
+                        str(bundle.get("locality") or ""),
+                        str(details_payload.get("meeting_location") or ""),
+                        str(bundle.get("district_name") or ""),
+                    ]
+                )
+                if fallback_locs:
+                    details_payload["destinations_covered"] = fallback_locs
+                    self.repo.update_service_core_and_details(
+                        service_id=service_id,
+                        category_slug="tourist-guides",
+                        core_patch={},
+                        category_details=details_payload,
+                    )
             try:
                 validate_service_category_details(
                     str(bundle["category_slug"]),
-                    bundle.get("category_details") or {},
+                    details_payload,
                     strict=True,
                 )
             except Exception as exc:
+                errors_fn = getattr(exc, "errors", None)
+                if callable(errors_fn):
+                    parts = []
+                    for err_item in errors_fn():
+                        loc = ".".join(str(p) for p in err_item.get("loc", [])) or "field"
+                        label = loc.replace("_", " ").title()
+                        msg_text = str(err_item.get("msg") or "invalid value")
+                        if "at least 1 item" in msg_text:
+                            msg_text = "please add at least one entry"
+                        parts.append(f"{label} ({msg_text})")
+                    detail_msg = "; ".join(parts)
+                else:
+                    detail_msg = str(exc)
                 raise AppException(
-                    message=f"Complete required category details before publishing: {exc}",
+                    message=f"Complete required category details in Step 2 before publishing: {detail_msg}",
                     code="INCOMPLETE_CATEGORY_DETAILS",
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 ) from exc

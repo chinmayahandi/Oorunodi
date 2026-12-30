@@ -56,12 +56,17 @@ CATEGORY_DEFAULT_AVAILABILITY_MODE: dict[str, AvailabilityMode] = {
 _TIME_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)(:[0-5]\d)?$")
 
 
-def _clean_str_list(values: list[str] | None, *, max_items: int = 30) -> list[str]:
+def _clean_str_list(values: list[str] | str | None, *, max_items: int = 30) -> list[str]:
     if not values:
         return []
+    raw_items = (
+        [part for part in re.split(r"[\n,]+", values)]
+        if isinstance(values, str)
+        else values
+    )
     out: list[str] = []
     seen: set[str] = set()
-    for raw in values:
+    for raw in raw_items:
         item = str(raw).strip()
         if not item:
             continue

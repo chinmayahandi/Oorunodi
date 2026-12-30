@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,9 +27,52 @@ function asCsv(v: unknown): string {
 
 function splitCsv(raw: string): string[] {
   return raw
-    .split(",")
+    .split(/[\n,]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function sameList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((val, i) => val === b[i]);
+}
+
+function CsvInput({
+  label,
+  placeholder,
+  value,
+  onChangeValues,
+  disabled,
+}: {
+  label: string;
+  placeholder?: string;
+  value: unknown;
+  onChangeValues: (next: string[]) => void;
+  disabled?: boolean;
+}) {
+  const [text, setText] = useState<string>(() => asCsv(value));
+
+  useEffect(() => {
+    const incoming = Array.isArray(value) ? value.map((v) => String(v).trim()).filter(Boolean) : splitCsv(asStr(value));
+    const current = splitCsv(text);
+    if (!sameList(incoming, current)) {
+      setText(incoming.join(", "));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  return (
+    <Input
+      label={label}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => {
+        const nextText = e.target.value;
+        setText(nextText);
+        onChangeValues(splitCsv(nextText));
+      }}
+      disabled={disabled}
+    />
+  );
 }
 
 export function CategoryServiceFields({
@@ -85,11 +130,11 @@ export function CategoryServiceFields({
           onChange={(e) => setInt("bedrooms", e.target.value)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Facilities (comma-separated)"
           placeholder="Wi-Fi, Hot Water, Parking, Balcony"
-          value={asCsv(details.facilities)}
-          onChange={(e) => setField("facilities", splitCsv(e.target.value))}
+          value={details.facilities}
+          onChangeValues={(vals) => setField("facilities", vals)}
           disabled={disabled}
         />
         <Input
@@ -132,11 +177,11 @@ export function CategoryServiceFields({
   if (categorySlug === "tourist-guides") {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input
+        <CsvInput
           label="Guide Languages (comma-separated) *"
           placeholder="English, Kannada, Hindi"
-          value={asCsv(details.languages_spoken)}
-          onChange={(e) => setField("languages_spoken", splitCsv(e.target.value))}
+          value={details.languages_spoken}
+          onChangeValues={(vals) => setField("languages_spoken", vals)}
           disabled={disabled}
         />
         <Input
@@ -154,11 +199,11 @@ export function CategoryServiceFields({
           onChange={(e) => setField("specialization", e.target.value)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Destinations Covered (comma-separated) *"
           placeholder="Vittala Temple, Virupaksha Temple, Royal Enclosure"
-          value={asCsv(details.destinations_covered)}
-          onChange={(e) => setField("destinations_covered", splitCsv(e.target.value))}
+          value={details.destinations_covered}
+          onChangeValues={(vals) => setField("destinations_covered", vals)}
           disabled={disabled}
         />
         <Input
@@ -265,32 +310,32 @@ export function CategoryServiceFields({
           onChange={(e) => setField("cuisine_style", e.target.value)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Meal Types (comma-separated) *"
           placeholder="Breakfast, Lunch, Dinner, Snacks"
-          value={asCsv(details.meal_types)}
-          onChange={(e) => setField("meal_types", splitCsv(e.target.value))}
+          value={details.meal_types}
+          onChangeValues={(vals) => setField("meal_types", vals)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Menu Items (comma-separated) *"
           placeholder="Pandi Curry, Akki Rotti, Bamboo Shoot Curry"
-          value={asCsv(details.menu_items)}
-          onChange={(e) => setField("menu_items", splitCsv(e.target.value))}
+          value={details.menu_items}
+          onChangeValues={(vals) => setField("menu_items", vals)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Veg / Non-Veg Options *"
           placeholder="Vegetarian, Non-Vegetarian"
-          value={asCsv(details.veg_nonveg_options)}
-          onChange={(e) => setField("veg_nonveg_options", splitCsv(e.target.value))}
+          value={details.veg_nonveg_options}
+          onChangeValues={(vals) => setField("veg_nonveg_options", vals)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Dietary Options (comma-separated)"
           placeholder="Jain, Gluten-Free, Vegan"
-          value={asCsv(details.dietary_options)}
-          onChange={(e) => setField("dietary_options", splitCsv(e.target.value))}
+          value={details.dietary_options}
+          onChangeValues={(vals) => setField("dietary_options", vals)}
           disabled={disabled}
         />
         <Input
@@ -375,11 +420,11 @@ export function CategoryServiceFields({
           onChange={(e) => setInt("min_age_years", e.target.value)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Equipment Provided (comma-separated)"
           placeholder="Helmet, Lifejacket, Trekking Poles, First-Aid"
-          value={asCsv(details.equipment_provided)}
-          onChange={(e) => setField("equipment_provided", splitCsv(e.target.value))}
+          value={details.equipment_provided}
+          onChangeValues={(vals) => setField("equipment_provided", vals)}
           disabled={disabled}
         />
         <Input
@@ -436,11 +481,11 @@ export function CategoryServiceFields({
           onChange={(e) => setInt("available_vehicles", e.target.value)}
           disabled={disabled}
         />
-        <Input
+        <CsvInput
           label="Service Areas (comma-separated) *"
           placeholder="Kodagu, Mysuru, Bengaluru"
-          value={asCsv(details.service_areas)}
-          onChange={(e) => setField("service_areas", splitCsv(e.target.value))}
+          value={details.service_areas}
+          onChangeValues={(vals) => setField("service_areas", vals)}
           disabled={disabled}
         />
         <Input
@@ -572,11 +617,11 @@ export function CategoryServiceFields({
         onChange={(e) => setField("village_location", e.target.value)}
         disabled={disabled}
       />
-      <Input
+      <CsvInput
         label="Included Activities (comma-separated) *"
         placeholder="Estate Walk, Bullock Cart Ride, Farm Lunch"
-        value={asCsv(details.included_activities)}
-        onChange={(e) => setField("included_activities", splitCsv(e.target.value))}
+        value={details.included_activities}
+        onChangeValues={(vals) => setField("included_activities", vals)}
         disabled={disabled}
       />
       <Input
@@ -602,11 +647,11 @@ export function CategoryServiceFields({
         onChange={(e) => setField("available_timings", e.target.value)}
         disabled={disabled}
       />
-      <Input
+      <CsvInput
         label="Facilities (comma-separated)"
         placeholder="Clean Restrooms, Parking, Drinking Water"
-        value={asCsv(details.facilities)}
-        onChange={(e) => setField("facilities", splitCsv(e.target.value))}
+        value={details.facilities}
+        onChangeValues={(vals) => setField("facilities", vals)}
         disabled={disabled}
       />
       <Input
